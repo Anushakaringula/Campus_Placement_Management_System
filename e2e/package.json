@@ -1,0 +1,14 @@
+{
+  "name": "campus-placement-e2e",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "test": "./run.sh"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.43.1"
+  }
+}
