@@ -89,6 +89,7 @@ emailed. `POST /api/auth/reset-password` takes `{ token, password }`. A bad link
 - Limits per 15 minutes: 3 requests per email address and 20 per IP address. Over the limit returns 429. The counts are
   in memory: they reset on a restart and are not shared between several copies of the backend.
 - If sending fails, the user sees the usual answer and the reason is logged without the address or the link.
+- Emails with a token have no button (`Mailer.sendSecretLink`), because Brevo would replace its address and then see the token.
 
 **Sessions.** Each JWT carries `password_version`, a keyed fingerprint of the password hash it was issued for. Every
 request compares it with the current hash, so changing a password ends all of that user's sessions at once. This costs

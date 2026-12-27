@@ -243,7 +243,9 @@ class RegistrationApiTest extends ConcurrencyTestSupport {
     }
 
     private String tokenFromEmail() throws Exception {
-        Matcher link = LINK.matcher(contents(nextEmail()));
+        String email = contents(nextEmail());
+        assertThat(email).as("no button, see Mailer.sendSecretLink").doesNotContain("href");
+        Matcher link = LINK.matcher(email);
         assertThat(link.find()).as("a confirmation link").isTrue();
         return link.group(1);
     }

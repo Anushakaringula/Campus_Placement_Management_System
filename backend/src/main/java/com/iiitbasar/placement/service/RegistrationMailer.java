@@ -20,7 +20,7 @@ public class RegistrationMailer {
     }
 
     public void sendLink(String to, String token) {
-        mailer.send(
+        mailer.sendSecretLink(
             to,
             "Confirm your email address",
             "Someone started a student registration with this email address. If it was you, confirm the address and "
