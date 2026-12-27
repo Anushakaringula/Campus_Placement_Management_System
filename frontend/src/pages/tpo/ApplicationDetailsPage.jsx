@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useParams } from 'react-router'
 import { getApplication } from '../../api/applications'
+import { tpoResumePath } from '../../api/resumes'
 import ApplicantDetails from '../../components/ApplicantDetails'
 import AsyncContent from '../../components/AsyncContent'
 import PageHeader from '../../components/PageHeader'
@@ -20,7 +21,7 @@ export default function ApplicationDetailsPage() {
         {(applicant) => (
           <>
             <PageHeader title={applicant.studentName} description={`${applicant.jobTitle}, ${applicant.companyName}`} />
-            <ApplicantDetails applicant={applicant} />
+            <ApplicantDetails applicant={applicant} resumePath={tpoResumePath(id)} />
           </>
         )}
       </AsyncContent>

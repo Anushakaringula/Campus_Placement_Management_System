@@ -4,15 +4,13 @@ import client from './client'
 export const login = async ({ email, password }) =>
   (await client.post('/auth/login', { email: email.trim(), password }, { skipAuth: true })).data
 
-/** The backend always creates a STUDENT account; no role is sent. */
-export const register = async ({ name, email, password }) =>
-  (
-    await client.post(
-      '/auth/register',
-      { name: name.trim(), email: email.trim(), password },
-      { skipAuth: true },
-    )
-  ).data
+/** Only sends an email with a link. Returns { message }, which is the same whether or not the account exists. */
+export const register = async ({ name, email }) =>
+  (await client.post('/auth/register', { name: name.trim(), email: email.trim() }, { skipAuth: true })).data
+
+/** Creates the account, always for a student. */
+export const confirmRegistration = async ({ token, password }) =>
+  (await client.post('/auth/register/confirm', { token, password }, { skipAuth: true })).data
 
 /** Returns { message }, which is the same whether or not the account exists. */
 export const requestPasswordReset = async ({ email }) =>

@@ -8,11 +8,11 @@ import { useForm } from '../../hooks/useForm'
 import { INTERVIEW_MODES } from '../../utils/interviews'
 import { validateInterview } from '../../utils/validation'
 
-/** Schedules a new interview, or reschedules the one passed in. */
-export default function InterviewForm({ interview, onSave, cancelTo }) {
+/** Schedules a new interview, or reschedules the one passed in. `roundName` is a suggestion for a new one. */
+export default function InterviewForm({ interview, roundName = '', onSave, cancelTo }) {
   const { field, formError, submitting, handleSubmit } = useForm({
     initialValues: {
-      roundName: interview?.roundName ?? '',
+      roundName: interview?.roundName ?? roundName,
       // datetime-local uses YYYY-MM-DDTHH:mm, without seconds.
       scheduledAt: interview?.scheduledAt.slice(0, 16) ?? '',
       mode: interview?.mode ?? '',

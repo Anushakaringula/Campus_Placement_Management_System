@@ -1,13 +1,16 @@
 import { formatTimestampDate } from '../utils/format'
-import { formatCgpa } from '../utils/profile'
+import { OFFER_STATUSES } from '../utils/offers'
+import { academicItems } from '../utils/profile'
+import { hasResume } from '../utils/applications'
+import ApplicantResume from './ApplicantResume'
 import ApplicationProgress from './ApplicationProgress'
 import ApplicationStatusBadge from './ApplicationStatusBadge'
 import Card from './Card'
 import DetailList from './DetailList'
-import ResumeLink from './ResumeLink'
+import SkillList from './SkillList'
 
-/** Shared by the company and TPO details pages. Children appear under the progress steps. */
-export default function ApplicantDetails({ applicant, children }) {
+/** Shared by the company and TPO details pages. `resumePath` is where this role loads the resume. Children appear under the progress steps. */
+export default function ApplicantDetails({ applicant, resumePath, children }) {
   return (
     <div className="grid items-start gap-5 lg:grid-cols-3">
       <Card title="Progress" action={<ApplicationStatusBadge status={applicant.status} />} className="lg:order-last">
@@ -21,19 +24,23 @@ export default function ApplicantDetails({ applicant, children }) {
               ['Name', applicant.studentName],
               ['Email', applicant.email],
               ['Roll number', applicant.rollNumber],
-              ['Branch', applicant.branch],
-              ['CGPA', formatCgpa(applicant.cgpa)],
-              ['Graduation year', applicant.graduationYear],
+              ...academicItems(applicant),
             ]}
           />
+        </Card>
+        <Card title="Skills" description="Declared by the student, not verified.">
+          <SkillList skills={applicant.skills} />
         </Card>
         <Card title="Application">
           <DetailList
             items={[
               ['Job', applicant.jobTitle],
               ['Company', applicant.companyName],
+              ...(applicant.status === 'SELECTED'
+                ? [['Offer', applicant.offerStatus ? OFFER_STATUSES[applicant.offerStatus].label : 'Not released']]
+                : []),
               ['Applied on', formatTimestampDate(applicant.appliedAt)],
-              ['Resume', applicant.resumeUrl && <ResumeLink url={applicant.resumeUrl} />],
+              ['Resume', hasResume(applicant) && <ApplicantResume applicant={applicant} path={resumePath} />],
             ]}
           />
         </Card>

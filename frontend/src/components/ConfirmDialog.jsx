@@ -2,7 +2,16 @@ import { useEffect, useId, useRef } from 'react'
 import Button from './Button'
 
 /** Mount this to open it. Optional children, such as a field, go above the buttons. The native dialog handles focus trapping and Escape. */
-export default function ConfirmDialog({ title, description, confirmLabel, loading, onConfirm, onCancel, children }) {
+export default function ConfirmDialog({
+  title,
+  description,
+  confirmLabel,
+  cancelLabel = 'Cancel',
+  loading,
+  onConfirm,
+  onCancel,
+  children,
+}) {
   const ref = useRef(null)
   const id = useId()
 
@@ -32,7 +41,7 @@ export default function ConfirmDialog({ title, description, confirmLabel, loadin
       {children && <div className="mt-4">{children}</div>}
       <div className="mt-6 flex justify-end gap-3">
         <Button variant="secondary" onClick={onCancel} disabled={loading}>
-          Cancel
+          {cancelLabel}
         </Button>
         <Button onClick={onConfirm} loading={loading}>
           {confirmLabel}

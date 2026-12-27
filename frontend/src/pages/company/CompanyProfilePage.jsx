@@ -69,7 +69,7 @@ export default function CompanyProfilePage() {
               )
             }
           />
-          <Card title="Company details" className="max-w-3xl">
+          <Card title="Company details" className="max-w-4xl">
             {editing ? (
               <CompanyForm
                 company={company}

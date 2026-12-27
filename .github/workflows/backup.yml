@@ -1,0 +1,58 @@
+name: Encrypted backup
+
+# Every night: the database. On Sundays: the resumes too, because downloading them counts towards Supabase's limit.
+# Switch it on with the repository variable BACKUPS_ENABLED=true. The secrets and the restore are explained
+# in docs/BACKUP.md. In a public repository every signed-in GitHub user can download the file, but cannot
+# read it without the passphrase, so the passphrase must be long and random.
+on:
+  schedule:
+    - cron: '37 20 * * *' # 02:07 in India
+  workflow_dispatch:
+    inputs:
+      files:
+        description: Include the resumes
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency: backup
+
+jobs:
+  backup:
+    if: vars.BACKUPS_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # pg_dump must not be older than the server.
+      - run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+      - id: day
+        run: |
+          echo "date=$(TZ=Asia/Kolkata date +%F)" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = schedule ]; then
+            [ "$(TZ=Asia/Kolkata date +%u)" = 7 ] && skip=false || skip=true
+          else
+            [ "${{ inputs.files }}" = true ] && skip=false || skip=true
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+      - run: bash backend/scripts/backup.sh backup.gpg
+        env:
+          PG_BIN: /usr/lib/postgresql/18/bin
+          SKIP_FILES: ${{ steps.day.outputs.skip }}
+          DB_URL: ${{ secrets.DB_URL }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: backup-${{ steps.day.outputs.date }}${{ steps.day.outputs.skip == 'false' && '-with-resumes' || '' }}
+          path: backup.gpg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

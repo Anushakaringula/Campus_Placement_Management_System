@@ -110,6 +110,11 @@ public class DriveBookingRequest {
         this.slot = slot;
     }
 
+    /** Also used by PlacementDriveService, which cancels the request of a cancelled drive. */
+    public String auditLabel() {
+        return driveTitle + " (" + company.getCompanyName() + ")";
+    }
+
     public Long getId() {
         return id;
     }

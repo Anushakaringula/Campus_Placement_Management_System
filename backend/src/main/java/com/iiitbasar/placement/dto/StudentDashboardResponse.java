@@ -9,6 +9,7 @@ public record StudentDashboardResponse(
     long scheduledDrives,
     long ongoingDrives,
     long upcomingInterviews,
+    long pendingOffers,
     StudentInterviewResponse nextInterview
 ) {
 }

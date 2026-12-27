@@ -26,7 +26,7 @@ export default function EditJobPage() {
         job.status === 'DRAFT' ? (
           <>
             <PageHeader title="Edit draft job" description={job.title} />
-            <Card className="max-w-3xl">
+            <Card className="max-w-4xl">
               <JobForm job={job} onSave={save} cancelTo={detailsPath} />
             </Card>
           </>

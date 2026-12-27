@@ -7,6 +7,7 @@ import AsyncContent from '../../components/AsyncContent'
 import DataTable from '../../components/DataTable'
 import EmptyState from '../../components/EmptyState'
 import ListToolbar from '../../components/ListToolbar'
+import OfferStatusBadge from '../../components/OfferStatusBadge'
 import PageHeader from '../../components/PageHeader'
 import SelectFilter from '../../components/SelectFilter'
 import TextLink from '../../components/TextLink'
@@ -29,6 +30,11 @@ const COLUMNS = [
   { heading: 'Job', render: (a) => a.jobTitle },
   { heading: 'Applied on', render: (a) => formatTimestampDate(a.appliedAt) },
   { heading: 'Status', render: (a) => <ApplicationStatusBadge status={a.status} /> },
+  {
+    heading: 'Offer',
+    render: (a) =>
+      a.offerStatus ? <OfferStatusBadge status={a.offerStatus} /> : a.status === 'SELECTED' ? 'Not released' : '–',
+  },
 ]
 
 export default function ApplicationsPage() {

@@ -1,13 +1,18 @@
 package com.iiitbasar.placement.service;
 
+import com.iiitbasar.placement.dto.BranchResponse;
 import com.iiitbasar.placement.dto.DriveResponse;
 import com.iiitbasar.placement.dto.JobRequest;
 import com.iiitbasar.placement.dto.JobResponse;
+import com.iiitbasar.placement.dto.PlacementStanding;
 import com.iiitbasar.placement.dto.StudentJobResponse;
 import com.iiitbasar.placement.entity.Application;
+import com.iiitbasar.placement.entity.Branch;
 import com.iiitbasar.placement.entity.Job;
 import com.iiitbasar.placement.entity.PlacementDrive;
+import com.iiitbasar.placement.entity.PlacementPolicy;
 import com.iiitbasar.placement.entity.Student;
+import com.iiitbasar.placement.enums.AuditAction;
 import com.iiitbasar.placement.enums.JobStatus;
 import com.iiitbasar.placement.exception.InvalidFieldsException;
 import com.iiitbasar.placement.repository.ApplicationRepository;
@@ -19,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +40,11 @@ public class JobService {
     private final StudentRepository studentRepository;
     private final ApplicationRepository applicationRepository;
     private final CompanyService companyService;
+    private final BranchService branchService;
     private final EligibilityService eligibilityService;
+    private final PolicyGate policyGate;
+    private final AuditService auditService;
+    private final PlacementNotifier notifier;
 
     public JobService(
             JobRepository jobRepository,
@@ -42,14 +52,22 @@ public class JobService {
             StudentRepository studentRepository,
             ApplicationRepository applicationRepository,
             CompanyService companyService,
-            EligibilityService eligibilityService) {
+            BranchService branchService,
+            EligibilityService eligibilityService,
+            PolicyGate policyGate,
+            AuditService auditService,
+            PlacementNotifier notifier) {
 
         this.jobRepository = jobRepository;
         this.driveRepository = driveRepository;
         this.studentRepository = studentRepository;
         this.applicationRepository = applicationRepository;
         this.companyService = companyService;
+        this.branchService = branchService;
         this.eligibilityService = eligibilityService;
+        this.policyGate = policyGate;
+        this.auditService = auditService;
+        this.notifier = notifier;
     }
 
 
@@ -65,7 +83,13 @@ public class JobService {
 
         updateFields(job, request);
 
-        return toJobResponse(jobRepository.save(job));
+        jobRepository.save(job);
+
+        auditService.recordCreated(
+            userId, AuditAction.JOB_CREATED, job.getId(), auditLabel(job), auditState(job)
+        );
+
+        return toJobResponse(job);
     }
 
     @Transactional(readOnly = true)
@@ -90,7 +114,13 @@ public class JobService {
 
         requireStatus(job, JobStatus.DRAFT, "Only draft jobs can be edited");
 
+        AuditState before = auditState(job);
+
         updateFields(job, request);
+
+        auditService.recordChange(
+            userId, AuditAction.JOB_UPDATED, jobId, auditLabel(job), before, auditState(job)
+        );
 
         return toJobResponse(job);
     }
@@ -110,6 +140,11 @@ public class JobService {
         requirePublishable(job);
 
         job.setStatus(JobStatus.PUBLISHED);
+        auditService.recordStatus(
+            userId, AuditAction.JOB_PUBLISHED, jobId, auditLabel(job),
+            JobStatus.DRAFT, JobStatus.PUBLISHED
+        );
+        notifier.jobPublished(job);
 
         return toJobResponse(job);
     }
@@ -122,6 +157,10 @@ public class JobService {
         requireStatus(job, JobStatus.PUBLISHED, "Only published jobs can be closed");
 
         job.setStatus(JobStatus.CLOSED);
+        auditService.recordStatus(
+            userId, AuditAction.JOB_CLOSED, jobId, auditLabel(job),
+            JobStatus.PUBLISHED, JobStatus.CLOSED
+        );
 
         return toJobResponse(job);
     }
@@ -160,11 +199,12 @@ public class JobService {
                     Function.identity()
                 ));
 
-        boolean placed = applicationRepository.isPlaced(userId);
+        PlacementPolicy policy = policyGate.current();
+        PlacementStanding standing = policyGate.standingOf(userId);
 
         return jobs.stream()
                 .map(job -> toStudentJobResponse(
-                    job, student, applicationsByJob.get(job.getId()), placed
+                    job, student, applicationsByJob.get(job.getId()), policy, standing
                 ))
                 .toList();
     }
@@ -183,7 +223,7 @@ public class JobService {
                 .orElse(null);
 
         return toStudentJobResponse(
-            job, student, application, applicationRepository.isPlaced(userId)
+            job, student, application, policyGate.current(), policyGate.standingOf(userId)
         );
     }
 
@@ -270,10 +310,22 @@ public class JobService {
         job.setDescription(TextUtils.trimToNull(request.description()));
         job.setLocation(TextUtils.trimToNull(request.location()));
         job.setMinimumCgpa(request.minimumCgpa());
-        job.setGraduationYear(request.graduationYear());
+        job.setMinimumTenthPercentage(request.minimumTenthPercentage());
+        job.setMinimumPreDegreePercentage(request.minimumPreDegreePercentage());
+        job.setMaximumActiveBacklogs(request.maximumActiveBacklogs());
+        job.setMaximumTotalBacklogs(request.maximumTotalBacklogs());
+        job.setGraduationYears(orEmpty(request.graduationYears()));
+        job.setEligibleBranches(
+            branchService.findAll(orEmpty(request.eligibleBranches()), "eligibleBranches")
+        );
+        job.setRequiredSkills(TextUtils.tidySkills(orEmpty(request.requiredSkills())));
         job.setSalary(request.salary());
         job.setApplicationDeadline(request.applicationDeadline());
         job.setDrive(findDrive(job, request.driveId()));
+    }
+
+    private static <T> List<T> orEmpty(List<T> values) {
+        return values == null ? List.of() : values;
     }
 
     /** Only the company's own drives, and only while they are scheduled or ongoing. */
@@ -305,6 +357,33 @@ public class JobService {
     }
 
 
+    // Audit
+
+    private static String auditLabel(Job job) {
+        return job.getTitle() + " (" + job.getCompany().getCompanyName() + ")";
+    }
+
+    private static AuditState auditState(Job job) {
+
+        return AuditState.of("status", job.getStatus())
+                .with("title", job.getTitle())
+                .with("description", job.getDescription())
+                .with("location", job.getLocation())
+                .with("salary", job.getSalary())
+                .with("applicationDeadline", job.getApplicationDeadline())
+                .with("minimumCgpa", job.getMinimumCgpa())
+                .with("minimumTenthPercentage", job.getMinimumTenthPercentage())
+                .with("minimumPreDegreePercentage", job.getMinimumPreDegreePercentage())
+                .with("maximumActiveBacklogs", job.getMaximumActiveBacklogs())
+                .with("maximumTotalBacklogs", job.getMaximumTotalBacklogs())
+                .with("graduationYears", job.getGraduationYears())
+                .with("eligibleBranches",
+                        job.getEligibleBranches().stream().map(Branch::getCode).toList())
+                .with("requiredSkills", job.getRequiredSkills())
+                .with("driveId", job.getDrive() == null ? null : job.getDrive().getId());
+    }
+
+
     // Convert Entity to DTO
 
     private JobResponse toJobResponse(Job job) {
@@ -316,7 +395,13 @@ public class JobService {
             job.getDescription(),
             job.getLocation(),
             job.getMinimumCgpa(),
-            job.getGraduationYear(),
+            job.getMinimumTenthPercentage(),
+            job.getMinimumPreDegreePercentage(),
+            job.getMaximumActiveBacklogs(),
+            job.getMaximumTotalBacklogs(),
+            years(job),
+            branches(job),
+            skills(job),
             job.getSalary(),
             job.getApplicationDeadline(),
             job.getStatus(),
@@ -324,6 +409,21 @@ public class JobService {
             job.getCreatedAt(),
             toDriveResponse(job)
         );
+    }
+
+    private static List<Integer> years(Job job) {
+        return job.getGraduationYears().stream().sorted().toList();
+    }
+
+    private static List<BranchResponse> branches(Job job) {
+        return job.getEligibleBranches().stream()
+                .sorted(Comparator.comparing(Branch::getCode))
+                .map(BranchResponse::of)
+                .toList();
+    }
+
+    private static List<String> skills(Job job) {
+        return job.getRequiredSkills().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
     private DriveResponse toDriveResponse(Job job) {
@@ -339,7 +439,8 @@ public class JobService {
             Job job,
             Student student,
             Application application,
-            boolean placed) {
+            PlacementPolicy policy,
+            PlacementStanding standing) {
 
         return new StudentJobResponse(
             job.getId(),
@@ -348,10 +449,16 @@ public class JobService {
             job.getDescription(),
             job.getLocation(),
             job.getMinimumCgpa(),
-            job.getGraduationYear(),
+            job.getMinimumTenthPercentage(),
+            job.getMinimumPreDegreePercentage(),
+            job.getMaximumActiveBacklogs(),
+            job.getMaximumTotalBacklogs(),
+            years(job),
+            branches(job),
+            skills(job),
             job.getSalary(),
             job.getApplicationDeadline(),
-            eligibilityService.check(student, job, placed),
+            eligibilityService.check(student, job, policy, standing),
             application == null ? null : application.getId(),
             application == null ? null : application.getStatus(),
             toDriveResponse(job)

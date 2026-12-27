@@ -15,9 +15,6 @@ export const SLOT_PRESETS = [
   ['Afternoon', '13:00', '17:00'],
 ]
 
-/** Today as YYYY-MM-DD in India, whatever the browser's time zone. */
-export const todayInIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
-
 export const slotStats = (counts) => [
   ['Available', counts.available],
   ['Pending requests', counts.pending],

@@ -60,9 +60,9 @@ const publishJob = async (company, title) => {
     location: 'Hyderabad',
     salary: '850000',
     minimumCgpa: '8',
-    graduationYear: '2027',
     applicationDeadline: '2099-01-31',
   })
+  await company.toggle('graduationYears', '2027')
   await company.submit()
   await company.sees('Draft saved')
   await company.click('Publish')
@@ -176,6 +176,7 @@ test('the server refuses a student whose profile was returned while the page was
 
 test('eligible student applies once', async () => {
   await asha.open(`/student/jobs/${jobId}`)
+  await asha.choose('resume', 'Use a link instead')
   await asha.fill({ resumeUrl: 'my-cv.pdf' })
   await asha.submit()
   await asha.sees('Enter a full link')
@@ -205,7 +206,7 @@ test('eligible student applies once', async () => {
 test('student withdraws and cannot apply again', async () => {
   await createStudent(ravi, 'Ravi Kumar', 'ravi@example.com', {
     rollNumber: 'RAVI01',
-    branch: 'cse',
+    branch: 'CSE',
     graduationYear: '2027',
     cgpa: '9',
   })
@@ -267,6 +268,8 @@ test('company shortlists, closes the job, then selects', async () => {
 
   await acme.open('/company/applications')
   await acme.click('Asha Rao')
+  // The list has a button with the same name, so wait until the details page has replaced it.
+  await acme.sees('Back to all applicants')
   await acme.click('Select Asha Rao')
   await acme.sees('This cannot be undone')
   await acme.click('Select applicant')
@@ -340,7 +343,7 @@ test('dashboards show the real counts', async () => {
   await tpo.open('/tpo/dashboard')
   await tpo.sees('Students placed')
   assert.deepEqual(await stat(tpo, 'Students placed'), ['1'])
-  assert.deepEqual(await stat(tpo, 'Offers made'), ['1'])
+  assert.deepEqual(await stat(tpo, 'Selections'), ['1'])
   assert.deepEqual(await stat(tpo, 'Registered'), ['2'])
   await tpo.screenshot('tpo-dashboard')
 

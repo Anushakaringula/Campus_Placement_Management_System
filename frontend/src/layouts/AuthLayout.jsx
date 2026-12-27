@@ -1,6 +1,9 @@
 import Logo from '../components/Logo'
+import { useTitle } from '../hooks/useTitle'
 
 export default function AuthLayout({ title, description, footer, children }) {
+  useTitle(title)
+
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-slate-200 bg-white">

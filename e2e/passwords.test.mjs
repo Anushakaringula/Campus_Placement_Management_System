@@ -52,7 +52,8 @@ test('known and unknown emails get the same answer', async () => {
 test('the link opens a form and its token leaves the address bar', async () => {
   const link = await mailbox.resetLink(EMAIL)
   assert.equal(link.origin, process.env.E2E_URL)
-  assert.equal(mailbox.messages.length, 0, 'no email for the unknown address')
+  // Notification emails from earlier files can arrive here too, so look only for this address.
+  assert.equal(mailbox.messages.some(({ to }) => to === 'nobody@example.com'), false, 'no email for the unknown address')
   usedLink = link.path
 
   const requests = []
@@ -64,7 +65,7 @@ test('the link opens a form and its token leaves the address bar', async () => {
   const token = link.path.split('token=')[1]
   assert.equal(requests.filter(({ url }) => url.includes(token)).length, 1)
   assert.equal(requests.filter(({ referer }) => referer.includes(token)).length, 0)
-  assert.ok(requests.every(({ url }) => url.startsWith(process.env.E2E_URL)))
+  assert.ok(requests.every(({ url }) => url.startsWith(process.env.E2E_URL) || url.startsWith(process.env.E2E_API)))
 })
 
 test('the new password is checked and can be shown', async () => {
@@ -109,7 +110,7 @@ test('used, wrong and missing links offer a new one', async () => {
   }
   await elsewhere.screenshot('reset-link-invalid')
   await elsewhere.open('/reset-password')
-  await elsewhere.sees('This page needs a reset link')
+  await elsewhere.sees('This page needs the link from an email')
   await elsewhere.click('Request a new link')
   await elsewhere.isAt('/forgot-password')
 })

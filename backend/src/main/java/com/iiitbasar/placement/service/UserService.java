@@ -3,7 +3,6 @@ package com.iiitbasar.placement.service;
 import com.iiitbasar.placement.entity.User;
 import com.iiitbasar.placement.dto.AuthResponse;
 import com.iiitbasar.placement.dto.UserResponse;
-import com.iiitbasar.placement.dto.RegisterRequest;
 import com.iiitbasar.placement.enums.Role;
 import com.iiitbasar.placement.repository.UserRepository;
 import com.iiitbasar.placement.dto.LoginRequest;
@@ -12,12 +11,12 @@ import com.iiitbasar.placement.security.JwtService;
 import org.springframework.stereotype.Service;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import java.util.List;
-import java.util.ArrayList;
+import java.util.UUID;
 
 @Service
 public class UserService {
@@ -25,37 +24,27 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final RateLimiter rateLimiter;
+    private final int maxFailuresPerEmail;
+    private final int maxFailuresPerIp;
+
+    /** The hash of a password that nobody knows, to compare with when there is no real one. */
+    private final String unusableHash;
 
     public UserService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
-                       JwtService jwtService) {
+                       JwtService jwtService,
+                       RateLimiter rateLimiter,
+                       @Value("${app.login.max-failures-per-email}") int maxFailuresPerEmail,
+                       @Value("${app.login.max-failures-per-ip}") int maxFailuresPerIp) {
 
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
-    }
-
-    public List<UserResponse> getAllUsers() {
-
-        List<User> users = userRepository.findAll();
-        List<UserResponse> responses = new ArrayList<>();
-
-        for (User user : users) {
-            responses.add(toUserResponse(user));
-        }
-
-        return responses;
-    }
-
-    /** Public registration: the role is always STUDENT. */
-    public UserResponse register(RegisterRequest request) {
-
-        return toUserResponse(createAccount(
-            request.name(),
-            request.email(),
-            request.password(),
-            Role.STUDENT
-        ));
+        this.rateLimiter = rateLimiter;
+        this.maxFailuresPerEmail = maxFailuresPerEmail;
+        this.maxFailuresPerIp = maxFailuresPerIp;
+        this.unusableHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     /** Shared by registration and company creation. The caller, never the client, picks the role. */
@@ -82,6 +71,23 @@ public class UserService {
         user.setEmail(email);
         user.setPassword(passwordHash);
         user.setRole(role);
+
+        return userRepository.save(user);
+    }
+
+    /**
+     * For an imported student. The text is not a BCrypt hash, so no password matches it, and nobody
+     * ever knew one. The student chooses the first password through "Forgot password", which proves
+     * that the email address is theirs. The random part gives every account its own value.
+     */
+    User createAccountWithoutPassword(String name, String email) {
+
+        User user = new User();
+
+        user.setName(name);
+        user.setEmail(normalizeEmail(email));
+        user.setPassword("!" + UUID.randomUUID());
+        user.setRole(Role.STUDENT);
 
         return userRepository.save(user);
     }
@@ -114,33 +120,39 @@ public class UserService {
         );
     }
 
-    public AuthResponse login(LoginRequest request) {
+    /**
+     * Wrong passwords are limited in two ways: for one account from one network address, and for one network
+     * address over all accounts. There is no limit for the account alone, because anybody could then
+     * lock its owner out by typing wrong passwords.
+     */
+    public AuthResponse login(LoginRequest request, String ip) {
 
-    String email = normalizeEmail(request.email());
+        String email = normalizeEmail(request.email());
+        String accountKey = "login:" + ip + ":" + email;
+        String ipKey = "login-ip:" + ip;
 
-    User user = userRepository.findByEmail(email)
-            .orElseThrow(() -> new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Invalid email or password"
-            ));
+        rateLimiter.require(ipKey, maxFailuresPerIp);
+        rateLimiter.require(accountKey, maxFailuresPerEmail);
 
-    if (request.password()
-               .getBytes(StandardCharsets.UTF_8).length > 72
-            || !passwordEncoder.matches(
-                    request.password(),
-                    user.getPassword())) {
+        User user = userRepository.findByEmail(email).orElse(null);
 
-        throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Invalid email or password"
+        // BCrypt runs for an unknown address too, and for an imported account that has no password yet.
+        // Otherwise a faster answer would show which addresses have an account.
+        boolean usable = user != null && user.getPassword().startsWith("$2");
+        boolean tooLong = request.password().getBytes(StandardCharsets.UTF_8).length > 72;
+        boolean matches = passwordEncoder.matches(
+            tooLong ? "" : request.password(),
+            usable ? user.getPassword() : unusableHash
         );
-    }
 
-    // Uses the user checked above, so a reset that finishes meanwhile also ends this new session.
-    return new AuthResponse(
-            jwtService.generateToken(user),
-            "Bearer",
-            toUserResponse(user)
-    );
-}
+        if (!usable || tooLong || !matches) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+        }
+
+        rateLimiter.undo(accountKey);
+        rateLimiter.undo(ipKey);
+
+        // Uses the user checked above, so a reset that finishes meanwhile also ends this new session.
+        return new AuthResponse(jwtService.generateToken(user), "Bearer", toUserResponse(user));
+    }
 }

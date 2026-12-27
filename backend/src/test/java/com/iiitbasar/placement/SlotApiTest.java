@@ -72,7 +72,7 @@ class SlotApiTest extends ApiTestSupport {
         for (String[] time : overlapping) {
             Reply refused = postSlot(DAY, time[0], time[1]);
             assertThat(refused.status()).as(time[0] + " to " + time[1]).isEqualTo(409);
-            assertThat(refused.text("message")).contains("overlaps the slot").contains("10:00 to 13:00");
+            assertThat(refused.text("message")).contains("overlaps the slot").contains("10:00 am to 1:00 pm");
         }
 
         createSlot(DAY, "13:00", "17:00");

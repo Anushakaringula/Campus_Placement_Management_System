@@ -4,7 +4,8 @@ import FormAlert from '../../components/FormAlert'
 import TextField from '../../components/TextField'
 import { buttonClass } from '../../components/buttonStyles'
 import { useForm } from '../../hooks/useForm'
-import { SLOT_PRESETS, todayInIndia } from '../../utils/slots'
+import { todayInIndia } from '../../utils/dates'
+import { SLOT_PRESETS } from '../../utils/slots'
 import { validateSlot } from '../../utils/validation'
 
 /** Creates a slot, or edits the one passed in. */

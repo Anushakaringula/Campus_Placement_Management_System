@@ -277,6 +277,7 @@ test('dashboards show drive counts', async () => {
   await tpo.sees('Cancelled')
   assert.deepEqual(await drives(tpo), ['Total 4', 'Scheduled 1', 'Ongoing 0', 'Completed 1', 'Cancelled 2'])
   await initech.open('/company/dashboard')
+  await initech.sees('Placement drives')
   await initech.sees('Cancelled')
   assert.deepEqual(await drives(initech), ['Total 3', 'Scheduled 0', 'Ongoing 0', 'Completed 1', 'Cancelled 2'])
   await meera.open('/student/dashboard')

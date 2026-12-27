@@ -18,12 +18,13 @@ trap cleanup EXIT
 "$BIN/pg_ctl" -D "$DIR/data" -l "$DIR/log" -w start \
   -o "-p $PORT -k $DIR -c listen_addresses=127.0.0.1" >/dev/null
 "$BIN/createdb" -h 127.0.0.1 -p "$PORT" -U placement_user campus_placement
-"$BIN/psql" -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$PORT" -U placement_user \
-  -d campus_placement -f db/schema.sql \
-  -c 'CREATE TABLE public.isolated_test_marker (id int)' >/dev/null
+# ApiTestSupport empties tables, so it first looks for this second database. A real server does not have it.
+"$BIN/createdb" -h 127.0.0.1 -p "$PORT" -U placement_user isolated_test_marker
 
 export ISOLATED_TEST_DB=true
 export DB_URL="jdbc:postgresql://127.0.0.1:$PORT/campus_placement"
+# The database is empty: Flyway creates everything, exactly as on a new server.
+export FLYWAY_ENABLED=true SHOW_SQL=false
 export DB_USERNAME=placement_user DB_PASSWORD=unused
 export JWT_SECRET="$(head -c 48 /dev/urandom | base64 -w0)"
 

@@ -9,7 +9,7 @@ import JobStatusFilter from '../../components/JobStatusFilter'
 import ListToolbar from '../../components/ListToolbar'
 import PageHeader from '../../components/PageHeader'
 import { useFetch } from '../../hooks/useFetch'
-import { formatDate, formatGraduationYear, formatMinimumCgpa, formatSalary } from '../../utils/format'
+import { formatDate, formatGraduationYears, formatMinimumCgpa, formatSalary } from '../../utils/format'
 import { displayStatus, matchesSearch } from '../../utils/jobs'
 
 const COLUMNS = [
@@ -25,7 +25,7 @@ const COLUMNS = [
   { heading: 'Status', render: (job) => <JobStatusBadge job={job} /> },
   { heading: 'Annual salary', render: (job) => formatSalary(job.salary) },
   { heading: 'Minimum CGPA', render: (job) => formatMinimumCgpa(job.minimumCgpa) },
-  { heading: 'Graduation year', render: (job) => formatGraduationYear(job.graduationYear) },
+  { heading: 'Graduation year', render: (job) => formatGraduationYears(job.graduationYears) },
   { heading: 'Deadline', render: (job) => formatDate(job.applicationDeadline) },
   { heading: 'Drive', render: (job) => (job.drive ? formatDate(job.drive.driveDate) : 'No drive') },
 ]

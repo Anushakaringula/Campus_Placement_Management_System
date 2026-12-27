@@ -15,6 +15,7 @@ public record StudentApplicationResponse(
     BigDecimal salary,
     LocalDateTime appliedAt,
     ApplicationStatus status,
+    SubmittedResume resume,
     String resumeUrl
 ) {
 }

@@ -45,12 +45,12 @@ function FormDialog({ initialValues, validate, run, success, onDone, onFailed, o
  * Like ConfirmAction, with a small form in the dialog. children(field) renders its fields.
  * onDone(result) runs on success. onFailed() runs if someone else changed the record first.
  */
-export default function FormAction({ label, variant, ...dialog }) {
+export default function FormAction({ label, ariaLabel, variant, ...dialog }) {
   const [open, setOpen] = useState(false)
 
   return (
     <>
-      <Button variant={variant} onClick={() => setOpen(true)}>
+      <Button variant={variant} aria-label={ariaLabel} onClick={() => setOpen(true)}>
         {label}
       </Button>
       {open && <FormDialog {...dialog} onClose={() => setOpen(false)} />}

@@ -11,6 +11,8 @@ import com.iiitbasar.placement.entity.Company;
 import com.iiitbasar.placement.entity.DriveBookingRequest;
 import com.iiitbasar.placement.entity.DriveSlot;
 import com.iiitbasar.placement.entity.PlacementDrive;
+import com.iiitbasar.placement.enums.AuditAction;
+import com.iiitbasar.placement.enums.BookingStatus;
 import com.iiitbasar.placement.enums.DriveStatus;
 import com.iiitbasar.placement.enums.SlotStatus;
 import com.iiitbasar.placement.exception.InvalidFieldsException;
@@ -28,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -47,6 +50,8 @@ public class PlacementDriveService {
     private final SlotService slotService;
     private final JobService jobService;
     private final EligibilityService eligibilityService;
+    private final AuditService auditService;
+    private final PlacementNotifier notifier;
 
     public PlacementDriveService(
             PlacementDriveRepository driveRepository,
@@ -54,7 +59,9 @@ public class PlacementDriveService {
             DriveBookingRequestRepository bookingRepository,
             SlotService slotService,
             JobService jobService,
-            EligibilityService eligibilityService) {
+            EligibilityService eligibilityService,
+            AuditService auditService,
+            PlacementNotifier notifier) {
 
         this.driveRepository = driveRepository;
         this.companyRepository = companyRepository;
@@ -62,13 +69,15 @@ public class PlacementDriveService {
         this.slotService = slotService;
         this.jobService = jobService;
         this.eligibilityService = eligibilityService;
+        this.auditService = auditService;
+        this.notifier = notifier;
     }
 
 
-    // TPO
+    // TPO: userId always comes from the JWT
 
     @Transactional
-    public DriveResponse createDrive(DriveCreateRequest request) {
+    public DriveResponse createDrive(Long userId, DriveCreateRequest request) {
 
         Company company = companyRepository.findById(request.companyId())
                 .orElseThrow(() ->
@@ -83,12 +92,16 @@ public class PlacementDriveService {
         drive.placeIn(slotService.allocate(request.slotId(), SlotStatus.BOOKED));
         updateFields(drive, request.details());
 
-        return toResponse(driveRepository.saveAndFlush(drive));
+        DriveResponse response = saveNew(userId, drive);
+        notifier.driveScheduled(drive);
+
+        return response;
     }
 
     /** For BookingService, which has already locked and booked the slot. */
     @Transactional(propagation = Propagation.MANDATORY)
     public DriveResponse createFromBooking(
+            Long userId,
             DriveBookingRequest booking,
             LocalDate registrationDeadline,
             String venue) {
@@ -100,7 +113,18 @@ public class PlacementDriveService {
             booking.getDriveTitle(), registrationDeadline, booking.getMode(), venue
         ));
 
-        return toResponse(driveRepository.saveAndFlush(drive));
+        return saveNew(userId, drive);
+    }
+
+    private DriveResponse saveNew(Long userId, PlacementDrive drive) {
+
+        driveRepository.saveAndFlush(drive);
+
+        auditService.recordCreated(
+            userId, AuditAction.DRIVE_CREATED, drive.getId(), auditLabel(drive), auditState(drive)
+        );
+
+        return toResponse(drive);
     }
 
     /** Drives by the id of the booking request they came from. */
@@ -128,7 +152,7 @@ public class PlacementDriveService {
     }
 
     @Transactional
-    public DriveResponse updateDrive(Long id, DriveRequest request) {
+    public DriveResponse updateDrive(Long userId, Long id, DriveRequest request) {
 
         PlacementDrive drive = orNotFound(driveRepository.findByIdForUpdate(id));
 
@@ -140,7 +164,19 @@ public class PlacementDriveService {
         }
 
         requireSlot(drive);
+
+        AuditState before = auditState(drive);
+        String previousVenue = drive.getVenue();
+
         updateFields(drive, request);
+
+        auditService.recordChange(
+            userId, AuditAction.DRIVE_UPDATED, id, auditLabel(drive), before, auditState(drive)
+        );
+
+        if (!Objects.equals(previousVenue, drive.getVenue())) {
+            notifier.driveVenueChanged(drive, previousVenue);
+        }
 
         return toResponse(drive);
     }
@@ -151,7 +187,7 @@ public class PlacementDriveService {
      * slots existed gets its first slot.
      */
     @Transactional
-    public DriveResponse rescheduleDrive(Long id, RescheduleDriveRequest request) {
+    public DriveResponse rescheduleDrive(Long userId, Long id, RescheduleDriveRequest request) {
 
         PlacementDrive drive = orNotFound(driveRepository.findByIdForUpdate(id));
 
@@ -173,6 +209,8 @@ public class PlacementDriveService {
             slot.getStartAt().toLocalDate()
         ));
 
+        AuditState before = auditState(drive);
+
         drive.placeIn(slot);
         drive.setRegistrationDeadline(request.registrationDeadline());
         lockBooking(drive).ifPresent(booking -> booking.moveTo(slot));
@@ -180,22 +218,27 @@ public class PlacementDriveService {
         // Any constraint failure happens here, not after the response is built.
         driveRepository.flush();
 
+        auditService.recordChange(
+            userId, AuditAction.DRIVE_RESCHEDULED, id, auditLabel(drive), before, auditState(drive)
+        );
+        notifier.driveRescheduled(drive);
+
         return toResponse(drive);
     }
 
     @Transactional
-    public DriveResponse startDrive(Long id) {
-        return changeStatus(id, DriveStatus.ONGOING);
+    public DriveResponse startDrive(Long userId, Long id) {
+        return changeStatus(userId, id, DriveStatus.ONGOING, AuditAction.DRIVE_STARTED);
     }
 
     @Transactional
-    public DriveResponse completeDrive(Long id) {
-        return changeStatus(id, DriveStatus.COMPLETED);
+    public DriveResponse completeDrive(Long userId, Long id) {
+        return changeStatus(userId, id, DriveStatus.COMPLETED, AuditAction.DRIVE_COMPLETED);
     }
 
     @Transactional
-    public DriveResponse cancelDrive(Long id) {
-        return changeStatus(id, DriveStatus.CANCELLED);
+    public DriveResponse cancelDrive(Long userId, Long id) {
+        return changeStatus(userId, id, DriveStatus.CANCELLED, AuditAction.DRIVE_CANCELLED);
     }
 
 
@@ -247,7 +290,11 @@ public class PlacementDriveService {
         );
     }
 
-    private DriveResponse changeStatus(Long id, DriveStatus next) {
+    private DriveResponse changeStatus(
+            Long userId,
+            Long id,
+            DriveStatus next,
+            AuditAction action) {
 
         // Waits for applications in progress. Later ones see the new status.
         PlacementDrive drive = orNotFound(driveRepository.findByIdForUpdate(id));
@@ -264,12 +311,26 @@ public class PlacementDriveService {
             requireSlot(drive);
         }
 
+        DriveStatus previous = drive.getStatus();
+
         drive.setStatus(next);
+        auditService.recordStatus(userId, action, id, auditLabel(drive), previous, next);
 
         // A completed drive did use its slot, so only cancelling gives it back.
         if (next == DriveStatus.CANCELLED && drive.getSlot() != null) {
             slotService.release(drive.getSlot().getId());
-            lockBooking(drive).ifPresent(DriveBookingRequest::cancel);
+            lockBooking(drive).ifPresent(booking -> {
+                BookingStatus previousBooking = booking.getStatus();
+                booking.cancel();
+                auditService.recordStatus(
+                    userId, AuditAction.BOOKING_CANCELLED, booking.getId(), booking.auditLabel(),
+                    previousBooking, booking.getStatus()
+                );
+            });
+        }
+
+        if (next == DriveStatus.CANCELLED) {
+            notifier.driveCancelled(drive);
         }
 
         return toResponse(drive);
@@ -360,6 +421,24 @@ public class PlacementDriveService {
         if (!errors.isEmpty()) {
             throw new InvalidFieldsException("Check the drive details", errors);
         }
+    }
+
+
+    // Audit
+
+    private static String auditLabel(PlacementDrive drive) {
+        return drive.displayName() + " (" + drive.getCompany().getCompanyName() + ")";
+    }
+
+    private static AuditState auditState(PlacementDrive drive) {
+
+        return AuditState.of("status", drive.getStatus())
+                .with("title", drive.getTitle())
+                .with("startAt", drive.getStartAt())
+                .with("endAt", drive.getEndAt())
+                .with("registrationDeadline", drive.getRegistrationDeadline())
+                .with("mode", drive.getMode())
+                .with("venue", drive.getVenue());
     }
 
 

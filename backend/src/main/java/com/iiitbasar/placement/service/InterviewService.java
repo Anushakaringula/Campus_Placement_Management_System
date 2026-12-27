@@ -7,11 +7,13 @@ import com.iiitbasar.placement.dto.TpoInterviewResponse;
 import com.iiitbasar.placement.entity.Application;
 import com.iiitbasar.placement.entity.Interview;
 import com.iiitbasar.placement.enums.ApplicationStatus;
+import com.iiitbasar.placement.enums.AuditAction;
 import com.iiitbasar.placement.enums.InterviewMode;
 import com.iiitbasar.placement.enums.InterviewStatus;
 import com.iiitbasar.placement.exception.InvalidFieldsException;
 import com.iiitbasar.placement.repository.ApplicationRepository;
 import com.iiitbasar.placement.repository.InterviewRepository;
+import com.iiitbasar.placement.repository.JobRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +30,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Every change locks the application row first and the interview row second.
+ * Every change locks the application row first and the interview row second. Before them it takes a
+ * shared lock on the job row, so its recruitment rounds cannot be opened or published in between.
  * Application status changes lock the same application row, so scheduling,
  * rescheduling, completing, cancelling, selecting, rejecting and withdrawing
  * all run one after the other for one application.
@@ -40,15 +43,27 @@ public class InterviewService {
 
     private final InterviewRepository interviewRepository;
     private final ApplicationRepository applicationRepository;
+    private final JobRepository jobRepository;
+    private final RoundGate roundGate;
+    private final AuditService auditService;
+    private final PlacementNotifier notifier;
     private final Clock clock;
 
     public InterviewService(
             InterviewRepository interviewRepository,
             ApplicationRepository applicationRepository,
+            JobRepository jobRepository,
+            RoundGate roundGate,
+            AuditService auditService,
+            PlacementNotifier notifier,
             Clock clock) {
 
         this.interviewRepository = interviewRepository;
         this.applicationRepository = applicationRepository;
+        this.jobRepository = jobRepository;
+        this.roundGate = roundGate;
+        this.auditService = auditService;
+        this.notifier = notifier;
         this.clock = clock;
     }
 
@@ -60,6 +75,8 @@ public class InterviewService {
             Long userId,
             Long applicationId,
             InterviewRequest request) {
+
+        shareJob(applicationRepository.findJobIdByCompanyUser(applicationId, userId));
 
         // Waits for a withdrawal or decision in progress, then sees the new status.
         Application application = applicationRepository
@@ -73,11 +90,19 @@ public class InterviewService {
             );
         }
 
-        Interview interview = new Interview(application);
+        Interview interview = new Interview(application, roundGate.roundForInterview(application));
 
         updateFields(interview, request);
 
-        return toCompanyResponse(interviewRepository.save(interview));
+        interviewRepository.save(interview);
+
+        auditService.recordCreated(
+            userId, AuditAction.INTERVIEW_SCHEDULED, interview.getId(), interview.auditLabel(),
+            auditState(interview)
+        );
+        notifier.interviewScheduled(interview);
+
+        return toCompanyResponse(interview);
     }
 
     @Transactional
@@ -96,7 +121,22 @@ public class InterviewService {
             );
         }
 
+        roundGate.requireInterviewCanChange(interview);
+
+        AuditState before = auditState(interview);
+        LocalDateTime previousTime = interview.getScheduledAt();
+
         updateFields(interview, request);
+
+        boolean changed = auditService.recordChange(
+            userId, AuditAction.INTERVIEW_RESCHEDULED, id, interview.auditLabel(),
+            before, auditState(interview)
+        );
+
+        // A repeated request with the same details changes nothing, so nobody is told twice.
+        if (changed) {
+            notifier.interviewRescheduled(interview, previousTime);
+        }
 
         return toCompanyResponse(interview);
     }
@@ -107,6 +147,7 @@ public class InterviewService {
         Interview interview = lockOwned(userId, id);
 
         requireMove(interview, InterviewStatus.COMPLETED);
+        roundGate.requireInterviewCanChange(interview);
 
         if (now().isBefore(interview.getScheduledAt())) {
             throw error(
@@ -117,6 +158,16 @@ public class InterviewService {
 
         interview.setStatus(InterviewStatus.COMPLETED);
         interview.setFeedback(TextUtils.trimToNull(feedback));
+
+        // The feedback is private to the company, so the log shows only that there is some.
+        AuditState after = AuditState.of("status", InterviewStatus.COMPLETED);
+        if (interview.getFeedback() != null) {
+            after.withHidden("feedback", interview.getFeedback());
+        }
+        auditService.recordChange(
+            userId, AuditAction.INTERVIEW_COMPLETED, id, interview.auditLabel(),
+            AuditState.of("status", InterviewStatus.SCHEDULED), after
+        );
 
         return toCompanyResponse(interview);
     }
@@ -129,6 +180,12 @@ public class InterviewService {
         requireMove(interview, InterviewStatus.CANCELLED);
 
         interview.setStatus(InterviewStatus.CANCELLED);
+
+        auditService.recordStatus(
+            userId, AuditAction.INTERVIEW_CANCELLED, id, interview.auditLabel(),
+            InterviewStatus.SCHEDULED, InterviewStatus.CANCELLED
+        );
+        notifier.interviewCancelled(interview);
 
         return toCompanyResponse(interview);
     }
@@ -212,8 +269,14 @@ public class InterviewService {
 
     // Rules
 
-    /** Locks the application, then the interview. The interview is read only after both locks. */
+    private void shareJob(Optional<Long> jobId) {
+        jobId.ifPresent(jobRepository::findByIdForShare);
+    }
+
+    /** Locks the job, the application, then the interview. The interview is read only after all locks. */
     private Interview lockOwned(Long userId, Long id) {
+
+        shareJob(applicationRepository.findJobIdByInterviewAndCompanyUser(id, userId));
 
         if (applicationRepository.lockByInterviewAndCompanyUser(id, userId).isEmpty()) {
             throw interviewNotFound();
@@ -236,7 +299,7 @@ public class InterviewService {
     private void updateFields(Interview interview, InterviewRequest request) {
 
         // "  Technical   Round 1 " is stored as "Technical Round 1".
-        String roundName = request.roundName().trim().replaceAll("\\s+", " ");
+        String roundName = TextUtils.tidy(request.roundName());
         LocalDateTime scheduledAt = request.scheduledAt().truncatedTo(ChronoUnit.MINUTES);
         String venue = TextUtils.trimToNull(request.venue());
         String meetingLink = TextUtils.trimToNull(request.meetingLink());
@@ -268,21 +331,7 @@ public class InterviewService {
             errors.put("scheduledAt", "The interview must be in the future");
         }
 
-        if (mode == InterviewMode.ONLINE) {
-            if (meetingLink == null) {
-                errors.put("meetingLink", "Add a meeting link for an online interview");
-            }
-            if (venue != null) {
-                errors.put("venue", "An online interview does not have a venue");
-            }
-        } else {
-            if (venue == null) {
-                errors.put("venue", "Add a venue for an offline interview");
-            }
-            if (meetingLink != null) {
-                errors.put("meetingLink", "An offline interview does not have a meeting link");
-            }
-        }
+        PlaceRules.check(errors, "interview", mode, venue, meetingLink);
 
         if (!errors.isEmpty()) {
             throw new InvalidFieldsException("Check the interview details", errors);
@@ -309,6 +358,17 @@ public class InterviewService {
                 roundName + " is already scheduled for this applicant"
             );
         }
+    }
+
+    /** Anyone with the meeting link could join, so only the fact that it changed is recorded. */
+    private static AuditState auditState(Interview interview) {
+
+        return AuditState.of("status", interview.getStatus())
+                .with("roundName", interview.getRoundName())
+                .with("scheduledAt", interview.getScheduledAt())
+                .with("mode", interview.getMode())
+                .with("venue", interview.getVenue())
+                .withHidden("meetingLink", interview.getMeetingLink());
     }
 
     private LocalDateTime now() {

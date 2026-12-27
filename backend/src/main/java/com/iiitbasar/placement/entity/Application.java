@@ -41,15 +41,25 @@ public class Application {
     @Column(length = 30)
     private ApplicationStatus status;
 
+    /**
+     * The exact version that was submitted. It never changes, and it cannot be deleted.
+     * An application has this, or a link, or neither.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "resume_id", updatable = false)
+    private Resume resume;
+
+    /** A link to a page elsewhere. The only kind of resume before uploads existed. */
     @Column(name = "resume_url", length = 255)
     private String resumeUrl;
 
     protected Application() {
     }
 
-    public Application(Student student, Job job, String resumeUrl) {
+    public Application(Student student, Job job, Resume resume, String resumeUrl) {
         this.student = student;
         this.job = job;
+        this.resume = resume;
         this.resumeUrl = resumeUrl;
         this.status = ApplicationStatus.APPLIED;
     }
@@ -76,6 +86,10 @@ public class Application {
 
     public void setStatus(ApplicationStatus status) {
         this.status = status;
+    }
+
+    public Resume getResume() {
+        return resume;
     }
 
     public String getResumeUrl() {

@@ -11,8 +11,9 @@ import PageLoader from '../../components/PageLoader'
 import { useAuth } from '../../hooks/useAuth'
 import { useFetch } from '../../hooks/useFetch'
 import { getErrorMessage } from '../../utils/errors'
-import { formatCgpa } from '../../utils/profile'
+import { academicItems } from '../../utils/profile'
 import ProfileForm from './ProfileForm'
+import SkillsCard from './SkillsCard'
 import VerificationNotice from './VerificationNotice'
 
 export default function StudentProfilePage() {
@@ -26,7 +27,13 @@ export default function StudentProfilePage() {
       setData(saved)
       setEditing(false)
       if (!profile) toast.success('Profile created')
-      else toast.success(profile.verificationStatus === 'REJECTED' ? 'Profile sent for review' : 'Profile updated')
+      // True for a returned profile, and for a verified one with new details.
+      else
+        toast.success(
+          profile.verificationStatus !== 'PENDING' && saved.verificationStatus === 'PENDING'
+            ? 'Profile sent for review'
+            : 'Profile updated',
+        )
     } catch (failure) {
       // The TPO may have verified the profile while this form was open.
       if (failure.response?.status === 409) getMyProfile().then(setData, () => {})
@@ -58,11 +65,11 @@ export default function StudentProfilePage() {
         }
       />
       {profile && (
-        <Card title="Verification" className="mb-5 max-w-3xl">
+        <Card title="Verification" className="mb-5 max-w-4xl">
           <VerificationNotice profile={profile} />
         </Card>
       )}
-      <Card title={profile ? 'Academic and contact details' : 'Create profile'} className="max-w-3xl">
+      <Card title={profile ? 'Academic and contact details' : 'Create profile'} className="max-w-4xl">
         {showForm ? (
           <ProfileForm
             profile={profile}
@@ -77,14 +84,13 @@ export default function StudentProfilePage() {
               ['Name', profile.name],
               ['Email', profile.email],
               ['Roll number', profile.rollNumber],
-              ['Branch', profile.branch],
-              ['Graduation year', profile.graduationYear],
-              ['CGPA', formatCgpa(profile.cgpa)],
+              ...academicItems(profile),
               ['Phone number', profile.phoneNumber],
             ]}
           />
         )}
       </Card>
+      {profile && <SkillsCard profile={profile} onSaved={setData} />}
     </>
   )
 }

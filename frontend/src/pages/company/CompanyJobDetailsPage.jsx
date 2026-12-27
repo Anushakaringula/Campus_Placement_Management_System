@@ -73,6 +73,9 @@ export default function CompanyJobDetailsPage() {
                       View applicants
                     </Link>
                   )}
+                  <Link to={`/company/jobs/${job.id}/rounds`} className={buttonClass('secondary')}>
+                    Recruitment rounds
+                  </Link>
                   {job.status === 'DRAFT' && (
                     <>
                       <Link to={`/company/jobs/${job.id}/edit`} className={buttonClass('secondary')}>
@@ -90,7 +93,7 @@ export default function CompanyJobDetailsPage() {
                 </div>
               }
             />
-            <div className="max-w-3xl space-y-5">
+            <div className="max-w-4xl space-y-5">
               <FormAlert message={error} />
               <JobDetails job={job} drivesPath="/company/drives" />
             </div>

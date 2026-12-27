@@ -1,6 +1,6 @@
 import { useId } from 'react'
 
-/** Labelled select for forms. options: [value, label] pairs. `placeholder` is the empty choice. */
+/** Labelled select for forms. options: [value, label] pairs. `placeholder` is the empty choice, if there is one. */
 export default function SelectField({ label, error, hint, optional = false, placeholder, options, ...props }) {
   const id = useId()
   const message = error || hint
@@ -20,7 +20,7 @@ export default function SelectField({ label, error, hint, optional = false, plac
         }`}
         {...props}
       >
-        <option value="">{placeholder}</option>
+        {placeholder && <option value="">{placeholder}</option>}
         {options.map(([value, text]) => (
           <option key={value} value={value}>
             {text}

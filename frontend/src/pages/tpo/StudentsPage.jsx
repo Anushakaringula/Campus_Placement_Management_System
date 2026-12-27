@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Search, SearchX, UsersRound } from 'lucide-react'
 import { getAllStudents } from '../../api/students'
 import EmptyState from '../../components/EmptyState'
@@ -9,6 +9,7 @@ import PageLoader from '../../components/PageLoader'
 import SelectFilter from '../../components/SelectFilter'
 import TextLink from '../../components/TextLink'
 import VerificationBadge from '../../components/VerificationBadge'
+import { buttonClass } from '../../components/buttonStyles'
 import { useFetch } from '../../hooks/useFetch'
 import { getErrorMessage } from '../../utils/errors'
 import { formatCgpa } from '../../utils/profile'
@@ -75,7 +76,15 @@ export default function StudentsPage() {
 
   return (
     <>
-      <PageHeader title="Students" description="Open a student to review their academic details." />
+      <PageHeader
+        title="Students"
+        description="Open a student to review their academic details."
+        action={
+          <Link to="/tpo/students/import" className={buttonClass()}>
+            Import students
+          </Link>
+        }
+      />
 
       {status === 'loading' && <PageLoader label="Loading students" />}
       {status === 'error' && <ErrorState message={getErrorMessage(error)} onRetry={reload} />}
@@ -85,7 +94,7 @@ export default function StudentsPage() {
             <EmptyState
               icon={UsersRound}
               title="No student profiles yet"
-              description="Students appear here after they create their academic profile."
+              description="Students appear here after they create their academic profile or after you import them."
             />
           ) : (
             <>

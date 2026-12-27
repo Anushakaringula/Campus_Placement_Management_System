@@ -5,6 +5,7 @@ import com.iiitbasar.placement.dto.CompanyRequest;
 import com.iiitbasar.placement.dto.CompanyResponse;
 import com.iiitbasar.placement.entity.Company;
 import com.iiitbasar.placement.entity.User;
+import com.iiitbasar.placement.enums.AuditAction;
 import com.iiitbasar.placement.enums.Role;
 import com.iiitbasar.placement.repository.CompanyRepository;
 import org.springframework.http.HttpStatus;
@@ -20,21 +21,25 @@ public class CompanyService {
 
     private final CompanyRepository companyRepository;
     private final UserService userService;
+    private final AuditService auditService;
 
     public CompanyService(
             CompanyRepository companyRepository,
-            UserService userService) {
+            UserService userService,
+            AuditService auditService) {
 
         this.companyRepository = companyRepository;
         this.userService = userService;
+        this.auditService = auditService;
     }
 
     /**
      * Creates the login and the profile in one transaction. If saving the
-     * profile fails, the user row is rolled back too.
+     * profile fails, the user row is rolled back too. The audit record names
+     * the login but never contains the password.
      */
     @Transactional
-    public CompanyResponse createCompany(CompanyCreateRequest request) {
+    public CompanyResponse createCompany(Long tpoUserId, CompanyCreateRequest request) {
 
         User user = userService.createAccount(
             request.representativeName().trim(),
@@ -49,7 +54,29 @@ public class CompanyService {
 
         updateFields(company, request.profile());
 
-        return toCompanyResponse(companyRepository.save(company));
+        companyRepository.save(company);
+
+        auditService.recordCreated(
+            tpoUserId, AuditAction.COMPANY_CREATED, company.getId(), company.getCompanyName(),
+            auditState(company)
+                .with("representativeName", user.getName())
+                .with("loginEmail", user.getEmail())
+        );
+
+        return toCompanyResponse(company);
+    }
+
+    /** For the demo accounts. Nobody did it, so there is no audit record. */
+    @Transactional
+    public void createDemoCompany(User user, CompanyRequest profile) {
+
+        Company company = new Company();
+
+        company.setUser(user);
+
+        updateFields(company, profile);
+
+        companyRepository.save(company);
     }
 
     @Transactional(readOnly = true)
@@ -87,8 +114,14 @@ public class CompanyService {
             CompanyRequest request) {
 
         Company company = findByUserId(userId);
+        AuditState before = auditState(company);
 
         updateFields(company, request);
+
+        auditService.recordChange(
+            userId, AuditAction.COMPANY_UPDATED, company.getId(), company.getCompanyName(),
+            before, auditState(company)
+        );
 
         return toCompanyResponse(company);
     }
@@ -103,6 +136,16 @@ public class CompanyService {
                         "Company profile not found"
                     )
                 );
+    }
+
+    private static AuditState auditState(Company company) {
+
+        return AuditState.of("companyName", company.getCompanyName())
+                .with("website", company.getWebsite())
+                .with("industry", company.getIndustry())
+                .with("location", company.getLocation())
+                .with("contactPerson", company.getContactPerson())
+                .with("contactEmail", company.getContactEmail());
     }
 
     private void updateFields(Company company, CompanyRequest request) {

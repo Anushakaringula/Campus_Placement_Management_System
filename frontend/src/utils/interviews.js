@@ -1,6 +1,6 @@
 export const INTERVIEW_STATUSES = {
   SCHEDULED: { label: 'Scheduled', tone: 'info' },
-  COMPLETED: { label: 'Completed', tone: 'success' },
+  COMPLETED: { label: 'Completed', tone: 'neutral' },
   CANCELLED: { label: 'Cancelled', tone: 'danger' },
 }
 

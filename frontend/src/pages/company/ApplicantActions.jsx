@@ -17,7 +17,7 @@ const ACTIONS = {
     variant: 'primary',
     confirmLabel: 'Select applicant',
     success: 'Applicant selected',
-    describe: (name) => `${name} will be counted as placed. Interviews still scheduled will be cancelled. This cannot be undone.`,
+    describe: (name) => `${name} will be told. Interviews still scheduled will be cancelled. This cannot be undone.`,
   },
   reject: {
     run: rejectApplicant,
@@ -30,7 +30,7 @@ const ACTIONS = {
 }
 
 export default function ApplicantActions({ applicant, onDone, onFailed }) {
-  const actions = companyActionsFor(applicant.status)
+  const actions = companyActionsFor(applicant)
   if (actions.length === 0) return <span className="text-slate-500">Final</span>
 
   return (

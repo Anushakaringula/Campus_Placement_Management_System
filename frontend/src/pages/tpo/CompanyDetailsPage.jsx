@@ -21,7 +21,7 @@ export default function CompanyDetailsPage() {
         {(company) => (
           <>
             <PageHeader title={company.companyName} />
-            <Card title="Company details" className="max-w-3xl">
+            <Card title="Company details" className="max-w-4xl">
               <CompanyDetails company={company} />
             </Card>
           </>

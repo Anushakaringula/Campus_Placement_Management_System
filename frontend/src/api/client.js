@@ -1,9 +1,13 @@
 import axios from 'axios'
 import { getSession } from '../utils/session'
 
+/** Address of the backend, or empty if it is the same as that of the website. */
+export const API = import.meta.env.VITE_API_BASE_URL ?? ''
+
 const client = axios.create({
-  baseURL: '/api',
-  timeout: 15000,
+  baseURL: `${API}/api`,
+  // A server on a free plan sleeps when nobody uses it and needs a minute or two to start.
+  timeout: API ? 150_000 : 15_000,
 })
 
 let onSessionExpired = () => {}

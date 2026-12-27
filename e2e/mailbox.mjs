@@ -1,7 +1,15 @@
 // A tiny SMTP server that keeps emails in memory, so tests can read them and nothing real is sent.
 import { createServer } from 'node:net'
 
-export async function openMailbox(port) {
+let current
+
+/** One mailbox for the whole test file, because only one server can listen on the port. */
+export function openMailbox(port = Number(process.env.E2E_SMTP_PORT)) {
+  current ??= startMailbox(port)
+  return current
+}
+
+async function startMailbox(port) {
   const messages = []
 
   const server = createServer((socket) => {
@@ -37,22 +45,32 @@ export async function openMailbox(port) {
   })
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve))
 
+  /** Waits for the next email to this address that matches, and removes it. */
+  const next = async (address, pattern = /(?:)/) => {
+    for (let i = 0; i < 80; i++) {
+      const index = messages.findIndex(({ to, text }) => to === address && pattern.test(text))
+      if (index >= 0) return messages.splice(index, 1)[0]
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    throw new Error(`No email arrived for ${address}`)
+  }
+
+  const linkFor = async (address, page) => {
+    const { text } = await next(address, new RegExp(`/${page}\\?token=`))
+    const link = new URL(text.match(new RegExp(`https?://\\S+/${page}\\?token=[\\w-]+`))[0])
+    return { origin: link.origin, path: link.pathname + link.search }
+  }
+
   return {
     messages,
-    close: () => server.close(),
-
-    /** Waits for the next email to this address, removes it and returns the path of its reset link. */
-    async resetLink(address) {
-      for (let i = 0; i < 80; i++) {
-        const index = messages.findIndex((message) => message.to === address)
-        if (index >= 0) {
-          const [{ text }] = messages.splice(index, 1)
-          const link = new URL(text.match(/https?:\/\/\S+\/reset-password\?token=[\w-]+/)[0])
-          return { origin: link.origin, path: link.pathname + link.search }
-        }
-        await new Promise((resolve) => setTimeout(resolve, 100))
-      }
-      throw new Error(`No email arrived for ${address}`)
+    next,
+    close() {
+      current = undefined
+      server.close()
     },
+
+    /** Waits for the next email to this address, removes it and returns the path of its link. */
+    resetLink: (address) => linkFor(address, 'reset-password'),
+    registrationLink: (address) => linkFor(address, 'confirm-registration'),
   }
 }

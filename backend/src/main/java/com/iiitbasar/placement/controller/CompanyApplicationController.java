@@ -1,7 +1,9 @@
 package com.iiitbasar.placement.controller;
 
 import com.iiitbasar.placement.dto.ApplicantResponse;
+import com.iiitbasar.placement.dto.ApplicantsRequest;
 import com.iiitbasar.placement.service.ApplicationService;
+import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -48,6 +50,24 @@ public class CompanyApplicationController {
             @PathVariable Long id) {
 
         return applicationService.shortlist(userId(jwt), id);
+    }
+
+    @PatchMapping("/jobs/{jobId}/applications/shortlist")
+    public List<ApplicantResponse> shortlistMany(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long jobId,
+            @Valid @RequestBody ApplicantsRequest request) {
+
+        return applicationService.shortlistMany(userId(jwt), jobId, request.applicationIds());
+    }
+
+    @PatchMapping("/jobs/{jobId}/applications/select")
+    public List<ApplicantResponse> selectMany(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long jobId,
+            @Valid @RequestBody ApplicantsRequest request) {
+
+        return applicationService.selectMany(userId(jwt), jobId, request.applicationIds());
     }
 
     @PatchMapping("/applications/{id}/select")

@@ -6,7 +6,7 @@ import TextField from '../../components/TextField'
 import { buttonClass } from '../../components/buttonStyles'
 import { useForm } from '../../hooks/useForm'
 import { DRIVE_MODES } from '../../utils/drives'
-import { todayInIndia } from '../../utils/slots'
+import { todayInIndia } from '../../utils/dates'
 import { validateBooking } from '../../utils/validation'
 
 export default function BookingForm({ slot, onSave, cancelTo }) {

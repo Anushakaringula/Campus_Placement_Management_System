@@ -79,8 +79,4 @@ abstract class ConcurrencyTestSupport extends ApiTestSupport {
             throw new IllegalStateException(e);
         }
     }
-
-    long userId(String email) {
-        return jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, email);
-    }
 }

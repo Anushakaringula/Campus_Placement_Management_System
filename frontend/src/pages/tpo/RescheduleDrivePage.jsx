@@ -73,7 +73,7 @@ export default function RescheduleDrivePage() {
               title={needsSlot(drive) ? 'Assign a slot' : 'Reschedule placement drive'}
               description={needsSlot(drive) ? drive.companyName : `${drive.companyName}. The old slot becomes available again.`}
             />
-            <Card className="max-w-3xl">
+            <Card className="max-w-4xl">
               <RescheduleForm drive={drive} onSave={save} cancelTo={detailsPath} />
             </Card>
           </>

@@ -1,0 +1,39 @@
+# The backend as a Render Blueprint: Dashboard > New > Blueprint > choose this repository.
+# "sync: false" means that Render asks for the value. Never write a value of those into this file.
+# Every variable is explained in docs/DEPLOYMENT.md.
+services:
+  - type: web
+    name: placement-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    # A new version goes online only when you press "Manual Deploy".
+    autoDeployTrigger: "off"
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: FRONTEND_BASE_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_BUCKET
+        value: resumes

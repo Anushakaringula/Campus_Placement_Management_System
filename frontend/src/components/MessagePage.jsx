@@ -1,10 +1,12 @@
 import { Link } from 'react-router'
 import { useAuth } from '../hooks/useAuth'
+import { useTitle } from '../hooks/useTitle'
 import { homePathFor } from '../utils/roles'
 import { buttonClass } from './buttonStyles'
 
 export default function MessagePage({ title, description }) {
   const { role } = useAuth()
+  useTitle(title)
 
   return (
     <main className="flex min-h-dvh items-center justify-center px-4">

@@ -6,6 +6,7 @@ import { buttonClass } from '../../components/buttonStyles'
 import { useForm } from '../../hooks/useForm'
 import { validateJob } from '../../utils/validation'
 import DriveSelect from './DriveSelect'
+import EligibilityFields from './EligibilityFields'
 
 const toFormValues = (job) => ({
   title: job?.title ?? '',
@@ -13,7 +14,13 @@ const toFormValues = (job) => ({
   location: job?.location ?? '',
   salary: String(job?.salary ?? ''),
   minimumCgpa: String(job?.minimumCgpa ?? ''),
-  graduationYear: String(job?.graduationYear ?? ''),
+  minimumTenthPercentage: String(job?.minimumTenthPercentage ?? ''),
+  minimumPreDegreePercentage: String(job?.minimumPreDegreePercentage ?? ''),
+  maximumActiveBacklogs: String(job?.maximumActiveBacklogs ?? ''),
+  maximumTotalBacklogs: String(job?.maximumTotalBacklogs ?? ''),
+  graduationYears: (job?.graduationYears ?? []).map(String),
+  eligibleBranches: (job?.eligibleBranches ?? []).map(({ code }) => code),
+  requiredSkills: job?.requiredSkills ?? [],
   applicationDeadline: job?.applicationDeadline ?? '',
   driveId: String(job?.drive?.id ?? ''),
 })
@@ -44,15 +51,6 @@ export default function JobForm({ job, onSave, cancelTo }) {
           hint="Rupees per year, such as 850000. Needed to publish."
           {...field('salary')}
         />
-        <TextField label="Minimum CGPA" optional inputMode="decimal" hint="Leave blank for no minimum" {...field('minimumCgpa')} />
-        <TextField
-          label="Graduation year"
-          optional
-          inputMode="numeric"
-          maxLength={4}
-          hint="Leave blank to accept any year"
-          {...field('graduationYear')}
-        />
         <TextField
           label="Application deadline"
           type="date"
@@ -61,6 +59,7 @@ export default function JobForm({ job, onSave, cancelTo }) {
         />
         <DriveSelect current={job?.drive} {...field('driveId')} />
       </div>
+      <EligibilityFields job={job} field={field} />
       <div className="flex justify-end gap-3 border-t border-slate-200 pt-5">
         <Link to={cancelTo} className={buttonClass('secondary')}>
           Cancel

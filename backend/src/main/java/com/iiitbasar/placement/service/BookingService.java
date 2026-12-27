@@ -7,6 +7,7 @@ import com.iiitbasar.placement.dto.DriveResponse;
 import com.iiitbasar.placement.entity.Company;
 import com.iiitbasar.placement.entity.DriveBookingRequest;
 import com.iiitbasar.placement.entity.DriveSlot;
+import com.iiitbasar.placement.enums.AuditAction;
 import com.iiitbasar.placement.enums.BookingStatus;
 import com.iiitbasar.placement.enums.SlotStatus;
 import com.iiitbasar.placement.repository.DriveBookingRequestRepository;
@@ -35,6 +36,8 @@ public class BookingService {
     private final SlotService slotService;
     private final PlacementDriveService driveService;
     private final CompanyService companyService;
+    private final AuditService auditService;
+    private final PlacementNotifier notifier;
     private final Clock clock;
 
     public BookingService(
@@ -43,6 +46,8 @@ public class BookingService {
             SlotService slotService,
             PlacementDriveService driveService,
             CompanyService companyService,
+            AuditService auditService,
+            PlacementNotifier notifier,
             Clock clock) {
 
         this.bookingRepository = bookingRepository;
@@ -50,6 +55,8 @@ public class BookingService {
         this.slotService = slotService;
         this.driveService = driveService;
         this.companyService = companyService;
+        this.auditService = auditService;
+        this.notifier = notifier;
         this.clock = clock;
     }
 
@@ -66,9 +73,22 @@ public class BookingService {
             request.registrationDeadline(), slot.getStartAt().toLocalDate()
         );
 
-        return toResponse(bookingRepository.saveAndFlush(
+        DriveBookingRequest booking = bookingRepository.saveAndFlush(
             new DriveBookingRequest(company, slot, request, now())
-        ));
+        );
+
+        auditService.recordCreated(
+            userId, AuditAction.BOOKING_REQUESTED, booking.getId(), booking.auditLabel(),
+            AuditState.of("status", booking.getStatus())
+                .with("startAt", booking.getRequestedStartAt())
+                .with("endAt", booking.getRequestedEndAt())
+                .with("mode", booking.getMode())
+                .with("expectedParticipants", booking.getExpectedParticipants())
+                .with("registrationDeadline", booking.getRegistrationDeadline())
+        );
+        notifier.slotRequested(booking);
+
+        return toResponse(booking);
     }
 
     @Transactional
@@ -80,6 +100,12 @@ public class BookingService {
 
         booking.cancel();
         slotService.release(booking.getSlot().getId());
+
+        auditService.recordStatus(
+            userId, AuditAction.BOOKING_CANCELLED, id, booking.auditLabel(),
+            BookingStatus.PENDING, booking.getStatus()
+        );
+        notifier.slotRequestWithdrawn(booking);
 
         return toResponse(booking);
     }
@@ -114,8 +140,15 @@ public class BookingService {
         slot.changeStatus(SlotStatus.BOOKED, null, now());
 
         DriveResponse drive = driveService.createFromBooking(
-            booking, request.registrationDeadline(), request.venue()
+            userId, booking, request.registrationDeadline(), request.venue()
         );
+
+        auditService.recordChange(
+            userId, AuditAction.BOOKING_APPROVED, id, booking.auditLabel(),
+            AuditState.of("status", BookingStatus.PENDING),
+            AuditState.of("status", booking.getStatus()).with("driveId", drive.id())
+        );
+        notifier.bookingApproved(booking);
 
         return BookingResponse.of(booking, now(), drive);
     }
@@ -131,6 +164,13 @@ public class BookingService {
             BookingStatus.REJECTED, reason.trim(), userRepository.getReferenceById(userId), now()
         );
         slotService.release(booking.getSlot().getId());
+
+        auditService.recordChange(
+            userId, AuditAction.BOOKING_REJECTED, id, booking.auditLabel(),
+            AuditState.of("status", BookingStatus.PENDING),
+            AuditState.of("status", booking.getStatus()).with("reason", booking.getRejectionReason())
+        );
+        notifier.bookingRejected(booking);
 
         return toResponse(booking);
     }

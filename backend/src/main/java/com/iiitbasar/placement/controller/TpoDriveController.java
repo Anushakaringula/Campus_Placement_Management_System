@@ -9,6 +9,8 @@ import com.iiitbasar.placement.dto.RescheduleDriveRequest;
 import com.iiitbasar.placement.service.PlacementDriveService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -26,8 +28,11 @@ public class TpoDriveController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public DriveResponse createDrive(@Valid @RequestBody DriveCreateRequest request) {
-        return driveService.createDrive(request);
+    public DriveResponse createDrive(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody DriveCreateRequest request) {
+
+        return driveService.createDrive(userId(jwt), request);
     }
 
     @GetMapping
@@ -42,32 +47,38 @@ public class TpoDriveController {
 
     @PutMapping("/{id}")
     public DriveResponse updateDrive(
+            @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id,
             @Valid @RequestBody DriveRequest request) {
 
-        return driveService.updateDrive(id, request);
+        return driveService.updateDrive(userId(jwt), id, request);
     }
 
     @PatchMapping("/{id}/reschedule")
     public DriveResponse rescheduleDrive(
+            @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id,
             @Valid @RequestBody RescheduleDriveRequest request) {
 
-        return driveService.rescheduleDrive(id, request);
+        return driveService.rescheduleDrive(userId(jwt), id, request);
     }
 
     @PatchMapping("/{id}/start")
-    public DriveResponse startDrive(@PathVariable Long id) {
-        return driveService.startDrive(id);
+    public DriveResponse startDrive(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return driveService.startDrive(userId(jwt), id);
     }
 
     @PatchMapping("/{id}/complete")
-    public DriveResponse completeDrive(@PathVariable Long id) {
-        return driveService.completeDrive(id);
+    public DriveResponse completeDrive(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return driveService.completeDrive(userId(jwt), id);
     }
 
     @PatchMapping("/{id}/cancel")
-    public DriveResponse cancelDrive(@PathVariable Long id) {
-        return driveService.cancelDrive(id);
+    public DriveResponse cancelDrive(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return driveService.cancelDrive(userId(jwt), id);
+    }
+
+    private static Long userId(Jwt jwt) {
+        return Long.valueOf(jwt.getSubject());
     }
 }

@@ -1,16 +1,16 @@
 import ApplicationStatusBadge from '../../components/ApplicationStatusBadge'
 import TextLink from '../../components/TextLink'
 import { lastDayToApply } from '../../utils/drives'
-import { formatDate, formatGraduationYear, formatMinimumCgpa, formatSalary } from '../../utils/format'
+import { formatDate, formatSalary } from '../../utils/format'
+import { eligibilityRules } from '../../utils/jobs'
 import EligibilityBadge from './EligibilityBadge'
 import EligibilityReasons from './EligibilityReasons'
 
-export default function JobCard({ job }) {
+export default function JobCard({ job, hideReasons = false }) {
   const facts = [
     ['Location', job.location],
     ['Salary', formatSalary(job.salary)],
-    ['Minimum CGPA', formatMinimumCgpa(job.minimumCgpa)],
-    ['Graduation year', formatGraduationYear(job.graduationYear)],
+    ...eligibilityRules(job),
     ['Apply by', formatDate(lastDayToApply(job))],
     ...(job.drive ? [['Placement drive', formatDate(job.drive.driveDate)]] : []),
   ]
@@ -38,7 +38,7 @@ export default function JobCard({ job }) {
           </div>
         ))}
       </dl>
-      {!job.applicationStatus && <EligibilityReasons eligibility={job.eligibility} />}
+      {!job.applicationStatus && !hideReasons && <EligibilityReasons eligibility={job.eligibility} />}
     </li>
   )
 }

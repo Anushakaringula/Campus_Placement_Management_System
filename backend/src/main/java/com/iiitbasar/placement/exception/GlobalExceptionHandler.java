@@ -10,10 +10,22 @@ import com.iiitbasar.placement.dto.ErrorResponse;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.util.unit.DataSize;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
@@ -21,6 +33,14 @@ public class GlobalExceptionHandler{
 
     private static final Logger log =
             LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private final DataSize maxFileSize;
+
+    public GlobalExceptionHandler(
+            @Value("${spring.servlet.multipart.max-file-size}") DataSize maxFileSize) {
+
+        this.maxFileSize = maxFileSize;
+    }
 
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> handleResponseStatusException(
@@ -37,7 +57,7 @@ public class GlobalExceptionHandler{
     }
 
     /*
-     * Without the two handlers below, Spring forwards these failures to /error.
+     * Without the three handlers below, Spring forwards these failures to /error.
      * That path requires authentication, so invalid register/login requests
      * would reach the client as an empty 401 instead of a 400.
      */
@@ -48,7 +68,12 @@ public class GlobalExceptionHandler{
         Map<String, String> errors = new LinkedHashMap<>();
 
         for (FieldError error : ex.getBindingResult().getFieldErrors()) {
-            errors.putIfAbsent(error.getField(), error.getDefaultMessage());
+            // An invalid list item is reported for its list: "graduationYears[0]" becomes "graduationYears".
+            errors.putIfAbsent(
+                error.getField().replaceAll("\\[\\d*]", ""),
+                // The default message of a query parameter of the wrong type names Java classes.
+                error.isBindingFailure() ? "Invalid value" : error.getDefaultMessage()
+            );
         }
 
         return ResponseEntity
@@ -65,6 +90,58 @@ public class GlobalExceptionHandler{
         return ResponseEntity
                 .badRequest()
                 .body(new ErrorResponse(400, "Malformed request body"));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleLargeUpload(
+            MaxUploadSizeExceededException ex) {
+
+        return ResponseEntity
+                .status(413)
+                .body(new ErrorResponse(
+                    413, "The file must be " + maxFileSize.toMegabytes() + " MB or smaller"
+                ));
+    }
+
+    /** An upload without a file, or one that broke off. */
+    @ExceptionHandler({
+        MultipartException.class,
+        MissingServletRequestPartException.class
+    })
+    public ResponseEntity<ErrorResponse> handleInvalidUpload(Exception ex) {
+
+        return ResponseEntity
+                .badRequest()
+                .body(new ErrorResponse(400, "Choose a file to upload"));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleUnsupportedType(
+            HttpMediaTypeNotSupportedException ex) {
+
+        return ResponseEntity
+                .status(415)
+                .body(new ErrorResponse(415, "This kind of content is not supported here"));
+    }
+
+    /** A required query parameter is missing. */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParameter(
+            MissingServletRequestParameterException ex) {
+
+        return ResponseEntity
+                .badRequest()
+                .body(new ErrorResponse(400, ex.getParameterName() + " is required"));
+    }
+
+    /** An id in the address that is not a number. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleWrongType(
+            MethodArgumentTypeMismatchException ex) {
+
+        return ResponseEntity
+                .badRequest()
+                .body(new ErrorResponse(400, "Invalid value for " + ex.getName()));
     }
 
     @ExceptionHandler(InvalidFieldsException.class)
@@ -104,6 +181,39 @@ public class GlobalExceptionHandler{
         }
 
         log.error("Unexpected database constraint failure", ex);
+
+        return ResponseEntity
+                .internalServerError()
+                .body(new ErrorResponse(500, "Something went wrong"));
+    }
+
+    /**
+     * Everything else. Spring's own exceptions, such as an unknown address or a wrong method, know their
+     * status. The rest are bugs: the log gets the details and the user a plain message.
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> handleOther(Exception ex) throws Exception {
+
+        // Spring Security answers these itself.
+        if (ex instanceof AccessDeniedException || ex instanceof AuthenticationException) {
+            throw ex;
+        }
+
+        // The browser has gone away in the middle of a download, so there is nobody to answer.
+        if (ex instanceof AsyncRequestNotUsableException) {
+            return null;
+        }
+
+        if (ex instanceof org.springframework.web.ErrorResponse known) {
+            int status = known.getStatusCode().value();
+            HttpStatus name = HttpStatus.resolve(status);
+            return ResponseEntity
+                    .status(status)
+                    .headers(known.getHeaders())
+                    .body(new ErrorResponse(status, name == null ? "Request failed" : name.getReasonPhrase()));
+        }
+
+        log.error("Unexpected error", ex);
 
         return ResponseEntity
                 .internalServerError()
