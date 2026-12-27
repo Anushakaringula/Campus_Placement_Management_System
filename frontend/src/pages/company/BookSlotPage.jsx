@@ -58,7 +58,7 @@ export default function BookSlotPage() {
         return (
           <>
             <PageHeader title="Request a placement drive" description={formatPeriod(slot)} />
-            <Card className="max-w-3xl">
+            <Card className="max-w-4xl">
               <BookingForm slot={slot} onSave={save} cancelTo={SLOTS_PATH} />
             </Card>
           </>

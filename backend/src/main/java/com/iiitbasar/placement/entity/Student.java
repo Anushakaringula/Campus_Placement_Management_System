@@ -1,9 +1,15 @@
 package com.iiitbasar.placement.entity;
 
+import com.iiitbasar.placement.enums.Degree;
+import com.iiitbasar.placement.enums.PreDegreeQualification;
 import com.iiitbasar.placement.enums.VerificationStatus;
 import java.time.LocalDateTime;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
+import org.hibernate.annotations.BatchSize;
 
 @Entity
 @Table(name = "students")
@@ -25,14 +31,51 @@ public class Student {
             unique = true, length = 30)
     private String rollNumber;
 
+    /** The text a student typed before standard branches existed. Now it repeats the standard code. */
     @Column(nullable = false, length = 50)
     private String branch;
+
+    /** Null for an older profile whose text is not a known branch. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "branch_code")
+    private Branch standardBranch;
 
     @Column(name = "graduation_year", nullable = false)
     private Integer graduationYear;
 
     @Column(precision = 4, scale = 2)
     private BigDecimal cgpa;
+
+    // The six fields below are null for profiles that have not provided them.
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private Degree degree;
+
+    @Column(name = "tenth_percentage", precision = 5, scale = 2)
+    private BigDecimal tenthPercentage;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pre_degree_qualification", length = 20)
+    private PreDegreeQualification preDegreeQualification;
+
+    @Column(name = "pre_degree_percentage", precision = 5, scale = 2)
+    private BigDecimal preDegreePercentage;
+
+    /** Not cleared yet. Never more than totalBacklogs. */
+    @Column(name = "active_backlogs")
+    private Integer activeBacklogs;
+
+    /** Every backlog so far, including cleared ones. */
+    @Column(name = "total_backlogs")
+    private Integer totalBacklogs;
+
+    /** Declared by the student. Nobody verifies them. Loaded for 50 students at a time in lists. */
+    @ElementCollection
+    @CollectionTable(name = "student_skills", joinColumns = @JoinColumn(name = "student_id"))
+    @Column(name = "skill", nullable = false, length = 50)
+    @BatchSize(size = 50)
+    private Set<String> skills = new HashSet<>();
 
     @Column(name = "phone_number", length = 15)
     private String phoneNumber;
@@ -51,6 +94,10 @@ public class Student {
 
     @Column(name = "rejection_reason", length = 500)
     private String rejectionReason;
+
+    /** The number of the newest resume so far, including deleted ones. */
+    @Column(name = "last_resume_version", nullable = false)
+    private int lastResumeVersion;
 
     public Student() {
     }
@@ -75,12 +122,18 @@ public class Student {
         this.rollNumber = rollNumber;
     }
 
+    /** The standard code, or the original text if it could not be matched to one. */
     public String getBranch() {
-        return branch;
+        return standardBranch == null ? branch : standardBranch.getCode();
     }
 
-    public void setBranch(String branch) {
-        this.branch = branch;
+    public Branch getStandardBranch() {
+        return standardBranch;
+    }
+
+    public void setStandardBranch(Branch standardBranch) {
+        this.standardBranch = standardBranch;
+        this.branch = standardBranch.getCode();
     }
 
     public Integer getGraduationYear() {
@@ -97,6 +150,60 @@ public class Student {
 
     public void setCgpa(BigDecimal cgpa) {
         this.cgpa = cgpa;
+    }
+
+    public Degree getDegree() {
+        return degree;
+    }
+
+    public void setDegree(Degree degree) {
+        this.degree = degree;
+    }
+
+    public BigDecimal getTenthPercentage() {
+        return tenthPercentage;
+    }
+
+    public void setTenthPercentage(BigDecimal tenthPercentage) {
+        this.tenthPercentage = tenthPercentage;
+    }
+
+    public PreDegreeQualification getPreDegreeQualification() {
+        return preDegreeQualification;
+    }
+
+    public BigDecimal getPreDegreePercentage() {
+        return preDegreePercentage;
+    }
+
+    /** Both or neither, as the database requires. */
+    public void setPreDegree(PreDegreeQualification qualification, BigDecimal percentage) {
+        this.preDegreeQualification = qualification;
+        this.preDegreePercentage = percentage;
+    }
+
+    public Integer getActiveBacklogs() {
+        return activeBacklogs;
+    }
+
+    public Integer getTotalBacklogs() {
+        return totalBacklogs;
+    }
+
+    /** Both or neither, as the database requires. */
+    public void setBacklogs(Integer active, Integer total) {
+        this.activeBacklogs = active;
+        this.totalBacklogs = total;
+    }
+
+    public Set<String> getSkills() {
+        return skills;
+    }
+
+    /** Changes the managed set, so Hibernate writes only the difference. */
+    public void setSkills(Collection<String> skills) {
+        this.skills.retainAll(skills);
+        this.skills.addAll(skills);
     }
 
     public String getPhoneNumber() {
@@ -121,6 +228,11 @@ public class Student {
 
     public String getRejectionReason() {
         return rejectionReason;
+    }
+
+    /** The row must be locked. */
+    int nextResumeVersion() {
+        return ++lastResumeVersion;
     }
 
     // The review columns must always agree with each other (the database checks

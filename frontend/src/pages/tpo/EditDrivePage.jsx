@@ -26,7 +26,7 @@ export default function EditDrivePage() {
         drive.status === 'SCHEDULED' && drive.startAt ? (
           <>
             <PageHeader title="Edit placement drive" description="Only scheduled drives can be edited." />
-            <Card className="max-w-3xl">
+            <Card className="max-w-4xl">
               <DriveForm drive={drive} onSave={save} cancelTo={detailsPath} />
             </Card>
           </>

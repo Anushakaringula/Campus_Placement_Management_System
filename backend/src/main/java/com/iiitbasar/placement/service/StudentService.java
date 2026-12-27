@@ -1,5 +1,6 @@
 package com.iiitbasar.placement.service;
 
+import com.iiitbasar.placement.entity.Branch;
 import com.iiitbasar.placement.entity.Student;
 import com.iiitbasar.placement.entity.User;
 
@@ -10,20 +11,25 @@ import com.iiitbasar.placement.dto.VerifyStudentRequest;
 import com.iiitbasar.placement.repository.StudentRepository;
 import com.iiitbasar.placement.repository.UserRepository;
 
+import com.iiitbasar.placement.enums.AuditAction;
 import com.iiitbasar.placement.enums.Role;
 import com.iiitbasar.placement.enums.VerificationStatus;
 
+import com.iiitbasar.placement.exception.InvalidFieldsException;
+
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -31,15 +37,24 @@ public class StudentService {
 
     private final StudentRepository studentRepository;
     private final UserRepository userRepository;
+    private final BranchService branchService;
+    private final AuditService auditService;
+    private final PlacementNotifier notifier;
     private final Clock clock;
 
     public StudentService(
             StudentRepository studentRepository,
             UserRepository userRepository,
+            BranchService branchService,
+            AuditService auditService,
+            PlacementNotifier notifier,
             Clock clock) {
 
         this.studentRepository = studentRepository;
         this.userRepository = userRepository;
+        this.branchService = branchService;
+        this.auditService = auditService;
+        this.notifier = notifier;
         this.clock = clock;
     }
 
@@ -86,15 +101,42 @@ public class StudentService {
             );
         }
 
+        requireCompletePairs(request);
+
         Student student = new Student();
 
         student.setUser(user);
 
-        updateFields(student, request, rollNumber);
+        updateFields(student, request, rollNumber, branchService.find(request.branch(), "branch"));
 
         Student savedStudent = studentRepository.save(student);
+        notifier.profileSubmitted(savedStudent);
 
         return toStudentResponse(savedStudent);
+    }
+
+
+    /**
+     * For a row of an import that StudentImportService has checked. The profile still waits for a review,
+     * like one that the student typed, and the placement office is not notified of its own import.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Student createImported(Long tpoUserId, User user, StudentRequest request) {
+
+        Student student = new Student();
+
+        student.setUser(user);
+        updateFields(
+            student, request, request.rollNumber(), branchService.find(request.branch(), "branch")
+        );
+        studentRepository.save(student);
+
+        auditService.recordCreated(
+            tpoUserId, AuditAction.STUDENT_IMPORTED, student.getId(), auditLabel(student),
+            AuditState.of("status", student.getVerificationStatus())
+        );
+
+        return student;
     }
 
 
@@ -116,6 +158,8 @@ public class StudentService {
             Long userId,
             StudentRequest request) {
 
+        requireCompletePairs(request);
+
         // Locked, so the TPO cannot verify the profile halfway through this edit.
         Student student = orNotFound(
             studentRepository.findByUserIdForUpdate(userId)
@@ -125,14 +169,18 @@ public class StudentService {
                 .trim()
                 .toUpperCase(Locale.ROOT);
 
-        // After verification only the phone number can change.
-        if (student.getVerificationStatus() == VerificationStatus.VERIFIED
-                && !hasSameAcademicDetails(
-                    student,
-                    rollNumber,
-                    request.branch().trim(),
-                    request.graduationYear(),
-                    request.cgpa())) {
+        Branch branch = branchFor(student, request.branch());
+
+        AcademicDetails saved = AcademicDetails.of(student);
+        AcademicDetails wanted = AcademicDetails.of(
+            request, rollNumber, branch == null ? null : branch.getCode()
+        );
+
+        boolean verified =
+                student.getVerificationStatus() == VerificationStatus.VERIFIED;
+
+        // After verification a saved value cannot change, but a missing one can be added.
+        if (verified && !wanted.keepsAllOf(saved)) {
 
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
@@ -150,16 +198,39 @@ public class StudentService {
             );
         }
 
-        updateFields(student, request, rollNumber);
+        updateFields(student, request, rollNumber, branch);
 
-        // Saving a returned profile sends it back for review.
-        if (student.getVerificationStatus() == VerificationStatus.REJECTED) {
+        // Saving a returned profile sends it back for review. So does adding a detail
+        // to a verified one, because the placement office has not checked it yet.
+        if (student.getVerificationStatus() == VerificationStatus.REJECTED
+                || (verified && !wanted.equals(saved))) {
+            VerificationStatus previous = student.getVerificationStatus();
             student.markPending();
+            auditService.recordStatus(
+                userId, AuditAction.STUDENT_RESUBMITTED, student.getId(), auditLabel(student),
+                previous, student.getVerificationStatus()
+            );
+            notifier.profileResubmitted(student);
         }
 
         Student updatedStudent = studentRepository.save(student);
 
         return toStudentResponse(updatedStudent);
+    }
+
+
+    /** Allowed in every review state and never changes it, because nobody verifies skills. */
+    @Transactional
+    public StudentResponse updateSkills(Long userId, List<String> skills) {
+
+        // Locked, so the skills cannot change while the student is applying for a job.
+        Student student = orNotFound(
+            studentRepository.findByUserIdForUpdate(userId)
+        );
+
+        student.setSkills(TextUtils.tidySkills(skills));
+
+        return toStudentResponse(student);
     }
 
 
@@ -206,12 +277,13 @@ public class StudentService {
             );
         }
 
-        if (!hasSameAcademicDetails(
-                student,
-                reviewed.rollNumber(),
-                reviewed.branch(),
-                reviewed.graduationYear(),
-                reviewed.cgpa())) {
+        // An older branch text cannot change except to a standard branch, so comparing codes is enough.
+        String reviewedBranch = student.getBranch().equals(reviewed.branch())
+                ? AcademicDetails.of(student).branchCode()
+                : reviewed.branch();
+
+        if (!AcademicDetails.of(reviewed, reviewedBranch)
+                .equals(AcademicDetails.of(student))) {
 
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
@@ -222,6 +294,12 @@ public class StudentService {
         student.markVerified(
             userRepository.getReferenceById(tpoUserId), LocalDateTime.now(clock)
         );
+
+        auditService.recordStatus(
+            tpoUserId, AuditAction.STUDENT_VERIFIED, id, auditLabel(student),
+            VerificationStatus.PENDING, student.getVerificationStatus()
+        );
+        notifier.profileVerified(student);
 
         return toStudentResponse(student);
     }
@@ -239,29 +317,77 @@ public class StudentService {
             );
         }
 
+        AuditState before = AuditState.of("status", student.getVerificationStatus());
+
         student.markRejected(
             userRepository.getReferenceById(tpoUserId),
             LocalDateTime.now(clock),
             reason.trim()
         );
 
+        auditService.recordChange(
+            tpoUserId, AuditAction.STUDENT_RETURNED, id, auditLabel(student), before,
+            AuditState.of("status", student.getVerificationStatus())
+                .with("reason", student.getRejectionReason())
+        );
+        notifier.profileReturned(student);
+
         return toStudentResponse(student);
     }
 
 
-    /** BigDecimal uses compareTo, because equals() says 8.5 and 8.50 differ. */
-    private boolean hasSameAcademicDetails(
-            Student student,
-            String rollNumber,
-            String branch,
-            Integer graduationYear,
-            BigDecimal cgpa) {
+    /** Null means that an older profile keeps its original text, which is not a standard branch. */
+    private Branch branchFor(Student student, String branch) {
 
-        return student.getRollNumber().equals(rollNumber)
-                && student.getBranch().equals(branch)
-                && student.getGraduationYear().equals(graduationYear)
-                && student.getCgpa() != null
-                && student.getCgpa().compareTo(cgpa) == 0;
+        if (student.getStandardBranch() == null
+                && student.getBranch().equalsIgnoreCase(branch.trim())) {
+            return null;
+        }
+
+        return branchService.find(branch, "branch");
+    }
+
+    private static void requireCompletePairs(StudentRequest request) {
+
+        Map<String, String> errors = pairErrors(request);
+
+        if (!errors.isEmpty()) {
+            throw new InvalidFieldsException("Validation failed", errors);
+        }
+    }
+
+    /** Rules about two fields, which an annotation on one field cannot express. Also used by the import. */
+    static Map<String, String> pairErrors(StudentRequest request) {
+
+        Map<String, String> errors = new LinkedHashMap<>();
+
+        if (request.preDegreeQualification() == null && request.preDegreePercentage() != null) {
+            errors.put("preDegreeQualification", "Choose what this percentage is for");
+        }
+        if (request.preDegreeQualification() != null && request.preDegreePercentage() == null) {
+            errors.put("preDegreePercentage",
+                    "Add your " + request.preDegreeQualification().label() + " percentage");
+        }
+
+        if (request.activeBacklogs() == null && request.totalBacklogs() != null) {
+            errors.put("activeBacklogs", "Add your active backlogs. Enter 0 if you have none");
+        }
+        if (request.activeBacklogs() != null && request.totalBacklogs() == null) {
+            errors.put("totalBacklogs", "Add your total backlogs. Enter 0 if you never had one");
+        }
+        if (request.activeBacklogs() != null && request.totalBacklogs() != null
+                && request.activeBacklogs() > request.totalBacklogs()) {
+            errors.put("activeBacklogs",
+                    "Active backlogs cannot be more than total backlogs");
+        }
+
+        return errors;
+    }
+
+
+    /** Academic details are left out on purpose: audit records can never be corrected or deleted. */
+    private static String auditLabel(Student student) {
+        return student.getUser().getName() + " (" + student.getRollNumber() + ")";
     }
 
 
@@ -288,12 +414,22 @@ public class StudentService {
     private void updateFields(
             Student student,
             StudentRequest request,
-            String rollNumber) {
+            String rollNumber,
+            Branch branch) {
 
         student.setRollNumber(rollNumber);
-        student.setBranch(request.branch().trim());
+        // The original text of an older profile stays until the student chooses a different branch.
+        if (branch != null && !branch.getCode().equals(student.getBranch())) {
+            student.setStandardBranch(branch);
+        }
         student.setGraduationYear(request.graduationYear());
         student.setCgpa(request.cgpa());
+        student.setDegree(request.degree());
+        student.setTenthPercentage(request.tenthPercentage());
+        student.setPreDegree(
+            request.preDegreeQualification(), request.preDegreePercentage()
+        );
+        student.setBacklogs(request.activeBacklogs(), request.totalBacklogs());
         student.setPhoneNumber(request.phoneNumber());
     }
 
@@ -310,8 +446,18 @@ public class StudentService {
             student.getUser().getEmail(),
             student.getRollNumber(),
             student.getBranch(),
+            student.getStandardBranch() == null
+                ? null
+                : student.getStandardBranch().getName(),
             student.getGraduationYear(),
             student.getCgpa(),
+            student.getDegree(),
+            student.getTenthPercentage(),
+            student.getPreDegreeQualification(),
+            student.getPreDegreePercentage(),
+            student.getActiveBacklogs(),
+            student.getTotalBacklogs(),
+            student.getSkills().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList(),
             student.getPhoneNumber(),
             student.getVerificationStatus(),
             student.getRejectionReason(),

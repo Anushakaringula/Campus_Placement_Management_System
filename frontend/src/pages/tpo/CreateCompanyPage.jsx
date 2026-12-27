@@ -39,7 +39,7 @@ export default function CreateCompanyPage() {
   return (
     <>
       <PageHeader title="Create company" description="This creates a login and a company profile together." />
-      <form onSubmit={handleSubmit} noValidate className="max-w-3xl space-y-5">
+      <form onSubmit={handleSubmit} noValidate className="max-w-4xl space-y-5">
         <FormAlert message={formError} />
         <Card title="Login account" description="Share these details with the representative privately, outside this portal.">
           <div className="grid gap-5 sm:grid-cols-2">

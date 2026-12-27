@@ -1,4 +1,9 @@
-export default function PageHeader({ title, description, action }) {
+import { useTitle } from '../hooks/useTitle'
+
+/** `tab` names the browser tab if it should differ from the heading. */
+export default function PageHeader({ title, tab = title, description, action }) {
+  useTitle(tab)
+
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div className="min-w-0">

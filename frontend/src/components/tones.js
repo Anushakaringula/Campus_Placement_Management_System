@@ -1,4 +1,8 @@
-/** Status colours, shared by <Badge> and the slot calendar. */
+/**
+ * Status colours. One meaning everywhere:
+ * success = good or available, info = planned or under way, warning = waits for somebody, danger = refused,
+ * cancelled or blocked, neutral = not started or over.
+ */
 export const TONES = {
   neutral: 'bg-slate-100 text-slate-700 ring-slate-200',
   info: 'bg-navy-50 text-navy-800 ring-navy-200',

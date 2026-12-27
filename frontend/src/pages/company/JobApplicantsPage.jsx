@@ -6,6 +6,7 @@ import PageHeader from '../../components/PageHeader'
 import TextLink from '../../components/TextLink'
 import { useFetch } from '../../hooks/useFetch'
 import ApplicantsList from './ApplicantsList'
+import BulkApplicantActions from './BulkApplicantActions'
 
 export default function JobApplicantsPage() {
   const { id } = useParams()
@@ -18,7 +19,20 @@ export default function JobApplicantsPage() {
         Back to job
       </TextLink>
       <PageHeader title="Applicants" description={job.data?.title} />
-      <ApplicantsList request={applicants} />
+      <ApplicantsList
+        request={applicants}
+        renderBulkActions={(chosen, onDone) => (
+          <BulkApplicantActions
+            jobId={id}
+            applicants={chosen}
+            onDone={(all) => {
+              onDone()
+              applicants.setData(all)
+            }}
+            onFailed={applicants.reload}
+          />
+        )}
+      />
     </>
   )
 }

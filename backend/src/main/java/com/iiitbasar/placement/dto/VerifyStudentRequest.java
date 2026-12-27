@@ -1,5 +1,7 @@
 package com.iiitbasar.placement.dto;
 
+import com.iiitbasar.placement.enums.Degree;
+import com.iiitbasar.placement.enums.PreDegreeQualification;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -22,7 +24,15 @@ public record VerifyStudentRequest(
     Integer graduationYear,
 
     @NotNull(message = "CGPA is required")
-    BigDecimal cgpa
+    BigDecimal cgpa,
+
+    // Null when the student has not provided them.
+    Degree degree,
+    BigDecimal tenthPercentage,
+    PreDegreeQualification preDegreeQualification,
+    BigDecimal preDegreePercentage,
+    Integer activeBacklogs,
+    Integer totalBacklogs
 
 ) {
 }

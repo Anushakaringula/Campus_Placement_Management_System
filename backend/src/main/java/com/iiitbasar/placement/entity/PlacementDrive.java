@@ -93,6 +93,11 @@ public class PlacementDrive {
         this.driveDate = slot.getStartAt().toLocalDate();
     }
 
+    /** For texts about the drive, because the title is optional. */
+    public String displayName() {
+        return title == null ? "Placement drive" : title;
+    }
+
     public Long getId() {
         return id;
     }

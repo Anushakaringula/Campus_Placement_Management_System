@@ -6,6 +6,7 @@ import com.iiitbasar.placement.dto.SlotResponse;
 import com.iiitbasar.placement.entity.DriveBookingRequest;
 import com.iiitbasar.placement.entity.DriveSlot;
 import com.iiitbasar.placement.entity.PlacementDrive;
+import com.iiitbasar.placement.enums.AuditAction;
 import com.iiitbasar.placement.enums.BookingStatus;
 import com.iiitbasar.placement.enums.SlotStatus;
 import com.iiitbasar.placement.exception.InvalidFieldsException;
@@ -22,7 +23,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +32,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static com.iiitbasar.placement.service.DisplayTime.DATE;
+import static com.iiitbasar.placement.service.DisplayTime.TIME;
 
 /**
  * The institute's schedule. Every drive gets its time here, through allocate().
@@ -46,13 +49,11 @@ import java.util.stream.Collectors;
 @Service
 public class SlotService {
 
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
-
     private final DriveSlotRepository slotRepository;
     private final DriveBookingRequestRepository bookingRepository;
     private final PlacementDriveRepository driveRepository;
     private final UserRepository userRepository;
+    private final AuditService auditService;
     private final Clock clock;
 
     public SlotService(
@@ -60,15 +61,16 @@ public class SlotService {
             DriveBookingRequestRepository bookingRepository,
             PlacementDriveRepository driveRepository,
             UserRepository userRepository,
+            AuditService auditService,
             Clock clock) {
 
         this.slotRepository = slotRepository;
         this.bookingRepository = bookingRepository;
         this.driveRepository = driveRepository;
         this.userRepository = userRepository;
+        this.auditService = auditService;
         this.clock = clock;
     }
-
 
     // TPO
 
@@ -80,12 +82,17 @@ public class SlotService {
         DriveSlot slot = new DriveSlot(userRepository.getReferenceById(userId), now());
 
         updateTimes(slot, request);
+        slotRepository.saveAndFlush(slot);
 
-        return toResponse(slotRepository.saveAndFlush(slot));
+        auditService.recordCreated(
+            userId, AuditAction.SLOT_CREATED, slot.getId(), auditLabel(slot), auditState(slot)
+        );
+
+        return toResponse(slot);
     }
 
     @Transactional
-    public SlotResponse updateSlot(Long id, SlotRequest request) {
+    public SlotResponse updateSlot(Long userId, Long id, SlotRequest request) {
 
         slotRepository.lockSchedule();
 
@@ -95,24 +102,38 @@ public class SlotService {
             throw conflict("Only available slots can be edited. This slot is " + label(slot.getStatus()));
         }
 
+        AuditState before = auditState(slot);
+
         updateTimes(slot, request);
+        slotRepository.saveAndFlush(slot);
 
-        return toResponse(slotRepository.saveAndFlush(slot));
-    }
-
-    @Transactional
-    public SlotResponse blockSlot(Long id, String reason) {
-
-        DriveSlot slot = lock(id);
-
-        requireMove(slot, SlotStatus.BLOCKED);
-        slot.changeStatus(SlotStatus.BLOCKED, reason.trim(), now());
+        auditService.recordChange(
+            userId, AuditAction.SLOT_UPDATED, id, auditLabel(slot), before, auditState(slot)
+        );
 
         return toResponse(slot);
     }
 
     @Transactional
-    public SlotResponse unblockSlot(Long id) {
+    public SlotResponse blockSlot(Long userId, Long id, String reason) {
+
+        DriveSlot slot = lock(id);
+
+        requireMove(slot, SlotStatus.BLOCKED);
+
+        AuditState before = auditState(slot);
+
+        slot.changeStatus(SlotStatus.BLOCKED, reason.trim(), now());
+
+        auditService.recordChange(
+            userId, AuditAction.SLOT_BLOCKED, id, auditLabel(slot), before, auditState(slot)
+        );
+
+        return toResponse(slot);
+    }
+
+    @Transactional
+    public SlotResponse unblockSlot(Long userId, Long id) {
 
         DriveSlot slot = lock(id);
 
@@ -121,7 +142,14 @@ public class SlotService {
         }
 
         requireNotStarted(slot);
+
+        AuditState before = auditState(slot);
+
         slot.changeStatus(SlotStatus.AVAILABLE, null, now());
+
+        auditService.recordChange(
+            userId, AuditAction.SLOT_UNBLOCKED, id, auditLabel(slot), before, auditState(slot)
+        );
 
         return toResponse(slot);
     }
@@ -156,7 +184,6 @@ public class SlotService {
         return toResponse(orNotFound(slotRepository.findById(id)));
     }
 
-
     // Company
 
     @Transactional(readOnly = true)
@@ -172,7 +199,6 @@ public class SlotService {
                 ))
                 .toList();
     }
-
 
     // For PlacementDriveService and BookingService. MANDATORY: the caller's transaction also
     // saves the drive or request, so the slot can never change alone.
@@ -231,7 +257,6 @@ public class SlotService {
         }
     }
 
-
     // Rules
 
     private DriveSlot take(DriveSlot slot, SlotStatus next) {
@@ -255,7 +280,7 @@ public class SlotService {
         LocalDate date = slot.getStartAt().toLocalDate();
 
         if (driveRepository.findDatesHeldWithoutSlot().contains(date)) {
-            throw conflict("Another drive on " + DAY.format(date)
+            throw conflict("Another drive on " + DATE.format(date)
                     + " has no time yet, so this date cannot be booked");
         }
     }
@@ -307,7 +332,7 @@ public class SlotService {
                 .findFirst()
                 .ifPresent(other -> {
                     throw conflict("This time overlaps the slot on "
-                            + DAY.format(other.getStartAt()) + " from "
+                            + DATE.format(other.getStartAt()) + " from "
                             + TIME.format(other.getStartAt()) + " to "
                             + TIME.format(other.getEndAt()));
                 });
@@ -332,6 +357,22 @@ public class SlotService {
         return new ResponseStatusException(HttpStatus.CONFLICT, message);
     }
 
+    // Audit. Reserving, booking and releasing a slot are part of a booking or drive action,
+    // so they are recorded there and not a second time here.
+
+    private static String auditLabel(DriveSlot slot) {
+        return DATE.format(slot.getStartAt()) + ", " + TIME.format(slot.getStartAt())
+                + " to " + TIME.format(slot.getEndAt());
+    }
+
+    private static AuditState auditState(DriveSlot slot) {
+
+        return AuditState.of("status", slot.getStatus())
+                .with("startAt", slot.getStartAt())
+                .with("endAt", slot.getEndAt())
+                .with("notes", slot.getNotes())
+                .with("blockReason", slot.getBlockReason());
+    }
 
     // Convert Entity to DTO
 

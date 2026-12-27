@@ -12,6 +12,7 @@ import { SearchX } from 'lucide-react'
 import { useFetch } from '../../hooks/useFetch'
 import { hasEnded } from '../../utils/drives'
 import ApplyForm from './ApplyForm'
+import EligibilityBreakdown from './EligibilityBreakdown'
 import EligibilityBadge from './EligibilityBadge'
 import EligibilityReasons from './EligibilityReasons'
 
@@ -65,6 +66,7 @@ export default function JobDetailsPage() {
                     ) : (
                       <EligibilityReasons eligibility={job.eligibility} />
                     )}
+                    <EligibilityBreakdown criteria={job.eligibility.criteria} />
                   </Card>
                 )}
                 <div className="space-y-5 lg:col-span-2">

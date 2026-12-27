@@ -1,60 +1,28 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { WEEKDAYS, addMonths, monthName, todayInIndia, weeksOf } from '../utils/dates'
 import { formatDate, formatTimeRange } from '../utils/format'
-import { SLOT_STATUSES, displaySlotStatus, todayInIndia } from '../utils/slots'
+import { SLOT_STATUSES, displaySlotStatus } from '../utils/slots'
 import Button from './Button'
 import { TONES } from './tones'
-
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-
-const iso = (date) => date.toISOString().slice(0, 10)
-const firstDay = (month) => new Date(`${month}-01T00:00:00Z`)
-
-/** `month` is YYYY-MM. All arithmetic is in UTC, so the browser's time zone cannot shift a day. */
-function addMonths(month, count) {
-  const date = firstDay(month)
-  date.setUTCMonth(date.getUTCMonth() + count)
-  return iso(date).slice(0, 7)
-}
-
-const monthName = (month) =>
-  new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(firstDay(month))
-
-/** Weeks from Monday to Sunday as YYYY-MM-DD, including the days of other months that complete them. */
-function weeksOf(month) {
-  const date = firstDay(month)
-  date.setUTCDate(1 - ((date.getUTCDay() + 6) % 7))
-  const weeks = []
-  do {
-    weeks.push(
-      WEEKDAYS.map(() => {
-        const day = iso(date)
-        date.setUTCDate(date.getUTCDate() + 1)
-        return day
-      }),
-    )
-  } while (iso(date).slice(0, 7) === month)
-  return weeks
-}
 
 function SlotEntry({ slot, to }) {
   // Companies only receive available slots, which have no status field.
   const { label, tone } = SLOT_STATUSES[slot.status ? displaySlotStatus(slot) : 'AVAILABLE']
-  const time = formatTimeRange(slot)
   const detail = slot.companyName ?? label
 
   return (
     <Link
       to={to}
-      aria-label={[formatDate(slot.startAt.slice(0, 10)), time, label, slot.companyName].filter(Boolean).join(', ')}
-      title={`${time}, ${label}`}
+      title={label}
       className={`block rounded px-1.5 py-1 text-xs ring-1 ring-inset hover:underline ${TONES[tone]}`}
     >
-      <span className="block font-medium tabular-nums">
-        {slot.startAt.slice(11, 16)}–{slot.endAt.slice(11, 16)}
-      </span>
+      <span className="sr-only">{formatDate(slot.startAt.slice(0, 10))}, </span>
+      <span className="block font-medium tabular-nums">{formatTimeRange(slot)}</span>
+      <span className="sr-only">, </span>
       <span className="block truncate">{detail}</span>
+      {detail !== label && <span className="sr-only">, {label}</span>}
     </Link>
   )
 }
@@ -88,7 +56,7 @@ export default function SlotCalendar({ slots, linkTo }) {
       </div>
       {/* Focusable so keyboard users can scroll it sideways on small screens. */}
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`Slots in ${monthName(month)}`}>
-        <table className="w-full min-w-3xl table-fixed border-collapse">
+        <table className="w-full min-w-4xl table-fixed border-collapse">
           <thead>
             <tr>
               {WEEKDAYS.map((day) => (

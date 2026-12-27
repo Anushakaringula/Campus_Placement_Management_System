@@ -9,6 +9,8 @@ import com.iiitbasar.placement.service.CompanyService;
 import com.iiitbasar.placement.service.JobService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -35,9 +37,10 @@ public class TpoController {
     @PostMapping("/companies")
     @ResponseStatus(HttpStatus.CREATED)
     public CompanyResponse createCompany(
+            @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody CompanyCreateRequest request) {
 
-        return companyService.createCompany(request);
+        return companyService.createCompany(Long.valueOf(jwt.getSubject()), request);
     }
 
     @GetMapping("/companies")

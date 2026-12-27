@@ -62,7 +62,7 @@ class BookingConcurrencyTest extends ConcurrencyTestSupport {
             () -> postSlot(DAY, "16:00", "18:00"));
 
         assertThat(second.status()).isEqualTo(409);
-        assertThat(second.text("message")).contains("14:00 to 17:00");
+        assertThat(second.text("message")).contains("2:00 pm to 5:00 pm");
     }
 
     @Test
@@ -103,7 +103,7 @@ class BookingConcurrencyTest extends ConcurrencyTestSupport {
     @Test
     void aRequestWaitsForTheSlotToBeBlocked() {
         Reply request = whileHolding(
-            () -> slotService.blockSlot(slotId, "Exams"),
+            () -> slotService.blockSlot(tpoUser, slotId, "Exams"),
             () -> requestSlot(companyA, slotId));
 
         assertThat(request.status()).isEqualTo(409);
@@ -178,7 +178,7 @@ class BookingConcurrencyTest extends ConcurrencyTestSupport {
         long other = createSlot(DAY.plusDays(1), "09:00", "13:00");
 
         Reply request = whileHolding(
-            () -> driveService.rescheduleDrive(driveId, new RescheduleDriveRequest(other, TODAY)),
+            () -> driveService.rescheduleDrive(tpoUser, driveId, new RescheduleDriveRequest(other, TODAY)),
             () -> requestSlot(companyB, other));
 
         assertThat(request.status()).isEqualTo(409);
@@ -190,7 +190,7 @@ class BookingConcurrencyTest extends ConcurrencyTestSupport {
         long driveId = confirmedDrive(companyA, slotId);
         long other = createSlot(DAY.plusDays(1), "09:00", "13:00");
 
-        Reply reschedule = whileHolding(() -> driveService.cancelDrive(driveId), () -> rescheduleDrive(driveId, other));
+        Reply reschedule = whileHolding(() -> driveService.cancelDrive(tpoUser, driveId), () -> rescheduleDrive(driveId, other));
 
         assertThat(reschedule.status()).isEqualTo(409);
         assertThat(slotStatus(slotId)).isEqualTo("AVAILABLE");

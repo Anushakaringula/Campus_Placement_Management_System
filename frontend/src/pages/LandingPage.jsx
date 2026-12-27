@@ -1,65 +1,58 @@
 import { Link } from 'react-router'
 import { ArrowRight, Building2, ClipboardList, UserRound } from 'lucide-react'
-import Badge from '../components/Badge'
 import Logo from '../components/Logo'
 import { buttonClass } from '../components/buttonStyles'
 import { useAuth } from '../hooks/useAuth'
+import { useTitle } from '../hooks/useTitle'
 import { homePathFor } from '../utils/roles'
 
-const WORKFLOWS = [
+const FLOW = [
+  ['Profile', 'Students enter their academic details and upload a resume. The placement office verifies them.'],
+  ['Drive', 'A company requests a slot, and the placement office approves the visit. Eligible students see the jobs and apply.'],
+  ['Rounds', 'The company runs tests and interviews round by round, and students see each published result.'],
+  ['Offer', 'Selected students accept or decline their offers. The placement policy decides what they may apply for next.'],
+]
+
+const ROLES = [
   {
     icon: UserRound,
     title: 'Students',
-    summary: 'Keep the academic details used in recruitment in one place.',
-    steps: [
-      ['Register and sign in', true],
-      ['Create and update an academic profile', true],
-      ['Browse jobs and check eligibility', true],
-      ['Apply and track applications', true],
-      ['See interview times and join online', true],
+    points: [
+      'See for every job which requirement you meet and which you do not',
+      'Follow each application from the first round to the offer',
+      'Find deadlines, rounds and interviews in one calendar',
     ],
   },
   {
     icon: Building2,
     title: 'Companies',
-    summary: 'Run campus hiring through the placement office.',
-    steps: [
-      ['Sign in with an account issued by the college', true],
-      ['Request a slot for a placement drive', true],
-      ['Post roles with eligibility criteria', true],
-      ['Review, shortlist and select applicants', true],
-      ['Schedule interviews and record feedback', true],
+    points: [
+      'Book a campus slot and publish jobs with your own criteria',
+      'Shortlist many applicants at once and import round results',
+      'Schedule interviews, release offers and read your own analytics',
     ],
   },
   {
     icon: ClipboardList,
     title: 'Placement office',
-    summary: 'See who is ready for recruitment and coordinate drives.',
-    steps: [
-      ['Review and verify student profiles', true],
-      ['Manage companies and view job postings', true],
-      ['Track applications and results', true],
-      ['Plan the drive calendar and approve company visits', true],
-      ['Monitor interviews across companies', true],
+    points: [
+      'Verify profiles, plan drives and approve company visits',
+      'Set the placement policy, such as who may apply after an offer',
+      'Follow placements in analytics, reports and an audit log',
     ],
   },
 ]
 
 export default function LandingPage() {
   const { isAuthenticated, role } = useAuth()
+  useTitle()
 
   return (
     <div className="flex min-h-dvh flex-col bg-white">
       <header className="border-b border-slate-200">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Logo />
-          <nav aria-label="Main" className="flex items-center gap-2">
-            <a
-              href="#workflows"
-              className="mr-2 hidden rounded-md px-2 py-1 text-sm font-medium text-slate-600 hover:text-slate-900 md:block"
-            >
-              How it works
-            </a>
+          <nav aria-label="Main" className="flex items-center gap-2 whitespace-nowrap">
             {isAuthenticated ? (
               <Link to={homePathFor(role)} className={buttonClass()}>
                 Go to dashboard
@@ -69,9 +62,12 @@ export default function LandingPage() {
                 <Link to="/login" className={buttonClass('secondary')}>
                   Log in
                 </Link>
-                <Link to="/register" className={buttonClass('primary', 'hidden sm:inline-flex')}>
-                  Register
-                </Link>
+                {/* On a phone, the button below the title is enough. */}
+                <span className="hidden sm:block">
+                  <Link to="/register" className={buttonClass()}>
+                    Register
+                  </Link>
+                </span>
               </>
             )}
           </nav>
@@ -85,8 +81,8 @@ export default function LandingPage() {
               Campus Placement Management System
             </h1>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-navy-100">
-              One portal for students, recruiting companies and the training and placement office, from student
-              profiles through to final selection.
+              One portal for students, recruiting companies and the training and placement office, from the verified
+              profile to the accepted offer.
             </p>
             {!isAuthenticated && (
               <div className="mt-8 flex flex-wrap gap-3">
@@ -108,31 +104,47 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="workflows" className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-          <h2 className="text-xl font-semibold text-slate-900">What each role does</h2>
-          <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            The portal is being built in phases. Steps marked as planned are not available yet.
-          </p>
-          <div className="mt-8 grid gap-5 md:grid-cols-3">
-            {WORKFLOWS.map(({ icon: Icon, title, summary, steps }) => (
-              <article key={title} className="rounded-lg border border-slate-200 p-5 shadow-xs">
-                <Icon className="size-5 text-navy-700" aria-hidden="true" />
-                <h3 className="mt-3 text-base font-semibold text-slate-900">{title}</h3>
-                <p className="mt-1 text-sm text-slate-600">{summary}</p>
-                <ol className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
-                  {steps.map(([label, available]) => (
-                    <li key={label} className="flex items-center justify-between gap-3 py-3 text-sm text-slate-700">
-                      {label}
-                      <Badge tone={available ? 'success' : 'neutral'}>{available ? 'Available' : 'Planned'}</Badge>
-                    </li>
-                  ))}
-                </ol>
-              </article>
+        <section aria-labelledby="flow" className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+          <h2 id="flow" className="text-xl font-semibold text-slate-900">
+            How recruitment works
+          </h2>
+          <ol className="mt-8 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+            {FLOW.map(([title, text], i) => (
+              <li key={title} className="border-t-2 border-navy-800 pt-4">
+                <h3 className="text-base font-semibold text-slate-900">
+                  <span className="mr-2 text-navy-700 tabular-nums">{i + 1}</span>
+                  {title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">{text}</p>
+              </li>
             ))}
+          </ol>
+        </section>
+
+        <section aria-labelledby="roles" className="border-t border-slate-200 bg-slate-50">
+          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+            <h2 id="roles" className="text-xl font-semibold text-slate-900">
+              What each role does
+            </h2>
+            <div className="mt-8 grid gap-x-10 gap-y-10 md:grid-cols-3">
+              {ROLES.map(({ icon: Icon, title, points }) => (
+                <div key={title}>
+                  <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                    <Icon className="size-5 text-navy-700" aria-hidden="true" />
+                    {title}
+                  </h3>
+                  <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-700 marker:text-slate-400">
+                    {points.map((point) => (
+                      <li key={point}>{point}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <p className="mt-10 text-sm text-slate-600">
+              Public registration is for students only. Company and placement office accounts are issued by the college.
+            </p>
           </div>
-          <p className="mt-6 text-sm text-slate-600">
-            Public registration is for students only. Company and placement office accounts are issued by the college.
-          </p>
         </section>
       </main>
 

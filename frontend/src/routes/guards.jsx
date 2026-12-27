@@ -39,9 +39,9 @@ export function GuestRoute() {
   if (status === 'loading') return <PageLoader fullScreen />
   if (status === 'authenticated') {
     const home = homePathFor(role)
-    // Return to the page they wanted, but only inside their own role's area.
+    // Return to the page they wanted, but only if it is for every role or inside their own role's area.
     const area = `/${home.split('/')[1]}/`
-    return <Navigate to={from?.startsWith(area) ? from : home} replace />
+    return <Navigate to={from === '/notifications' || from?.startsWith(area) ? from : home} replace />
   }
   return <Outlet />
 }

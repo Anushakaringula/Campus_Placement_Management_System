@@ -4,6 +4,7 @@ import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Used to create and edit drafts, so only the title is required here.
@@ -27,9 +28,38 @@ public record JobRequest(
     @Digits(integer = 2, fraction = 2, message = "Minimum CGPA can have up to 2 decimals")
     BigDecimal minimumCgpa,
 
-    @Min(value = 2000, message = "Graduation year must be between 2000 and 2100")
-    @Max(value = 2100, message = "Graduation year must be between 2000 and 2100")
-    Integer graduationYear,
+    @DecimalMin(value = "0.00", message = "Minimum 10th percentage must be between 0 and 100")
+    @DecimalMax(value = "100.00", message = "Minimum 10th percentage must be between 0 and 100")
+    @Digits(integer = 3, fraction = 2, message = "Minimum 10th percentage can have up to 2 decimals")
+    BigDecimal minimumTenthPercentage,
+
+    @DecimalMin(value = "0.00", message = "Minimum percentage must be between 0 and 100")
+    @DecimalMax(value = "100.00", message = "Minimum percentage must be between 0 and 100")
+    @Digits(integer = 3, fraction = 2, message = "Minimum percentage can have up to 2 decimals")
+    BigDecimal minimumPreDegreePercentage,
+
+    @Min(value = 0, message = "Maximum active backlogs cannot be negative")
+    @Max(value = 100, message = "Maximum active backlogs must be 100 or fewer")
+    Integer maximumActiveBacklogs,
+
+    @Min(value = 0, message = "Maximum total backlogs cannot be negative")
+    @Max(value = 100, message = "Maximum total backlogs must be 100 or fewer")
+    Integer maximumTotalBacklogs,
+
+    // Null or an empty list means that there is no such rule.
+
+    @Size(max = 20, message = "Choose at most 20 graduation years")
+    List<@NotNull(message = "Graduation year cannot be empty")
+         @Min(value = 2000, message = "Graduation year must be between 2000 and 2100")
+         @Max(value = 2100, message = "Graduation year must be between 2000 and 2100") Integer> graduationYears,
+
+    /** Codes from GET /api/branches. */
+    @Size(max = 50, message = "Choose at most 50 branches")
+    List<@NotBlank(message = "Branch cannot be empty") String> eligibleBranches,
+
+    @Size(max = 30, message = "Add at most 30 skills")
+    List<@NotBlank(message = "A skill cannot be empty")
+         @Size(max = 50, message = "A skill must be 50 characters or fewer") String> requiredSkills,
 
     @DecimalMin(value = "0.00", message = "Salary cannot be negative")
     @Digits(integer = 8, fraction = 2, message = "Salary must be below 10 crore with up to 2 decimals")

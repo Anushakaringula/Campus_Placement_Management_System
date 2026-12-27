@@ -91,8 +91,8 @@ public interface PlacementDriveRepository
     Set<LocalDate> findDatesHeldWithoutSlot();
 
 
-    // Locks. The order across tables is always student, job, drive, slot, booking request,
-    // application, interview, user.
+    // Locks. The order across tables is always policy, student, job, drive, schedule, slot,
+    // booking request, application, interview, offer, user.
 
     /** Exclusive: edits and status changes of one drive run one after the other. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

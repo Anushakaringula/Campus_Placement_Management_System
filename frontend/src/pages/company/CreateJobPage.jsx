@@ -17,7 +17,7 @@ export default function CreateJobPage() {
   return (
     <>
       <PageHeader title="Create job" description="This saves a draft. You can review it before publishing." />
-      <Card className="max-w-3xl">
+      <Card className="max-w-4xl">
         <JobForm onSave={save} cancelTo="/company/jobs" />
       </Card>
     </>

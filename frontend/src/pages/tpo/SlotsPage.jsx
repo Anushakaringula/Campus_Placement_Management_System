@@ -45,7 +45,7 @@ export default function SlotsPage() {
   return (
     <>
       <PageHeader
-        title="Drive calendar"
+        title="Drive slots"
         description="Times when a placement drive can take place. Companies request the available ones."
         action={
           <Link to="/tpo/slots/new" className={buttonClass()}>

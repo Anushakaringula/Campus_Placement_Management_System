@@ -3,7 +3,7 @@ export const APPLICATION_STATUSES = {
   SHORTLISTED: { label: 'Shortlisted', tone: 'info' },
   SELECTED: { label: 'Selected', tone: 'success' },
   REJECTED: { label: 'Rejected', tone: 'danger' },
-  WITHDRAWN: { label: 'Withdrawn', tone: 'warning' },
+  WITHDRAWN: { label: 'Withdrawn', tone: 'neutral' },
 }
 
 /*
@@ -15,7 +15,9 @@ const COMPANY_ACTIONS = {
   SHORTLISTED: ['select', 'reject'],
 }
 
-export const companyActionsFor = (status) => COMPANY_ACTIONS[status] ?? []
+/** readyToSelect: shortlisted, and passed every mandatory round of the job. */
+export const companyActionsFor = ({ status, readyToSelect }) =>
+  (COMPANY_ACTIONS[status] ?? []).filter((action) => action !== 'select' || readyToSelect)
 export const canWithdraw = (status) => status === 'APPLIED' || status === 'SHORTLISTED'
 
 /** [label, number] pairs for StatList. */
@@ -29,3 +31,6 @@ export const applicationStats = (counts) => [
 ]
 
 export const replaceById = (items, updated) => items.map((item) => (item.id === updated.id ? updated : item))
+
+/** An uploaded one, or a link. */
+export const hasResume = ({ resumeFileName, resumeUrl }) => Boolean(resumeFileName || resumeUrl)

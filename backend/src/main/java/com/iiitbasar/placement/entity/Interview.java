@@ -22,6 +22,11 @@ public class Interview {
     @JoinColumn(name = "application_id", nullable = false, updatable = false)
     private Application application;
 
+    /** The recruitment round it belongs to. Null for a job without rounds. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "round_id", updatable = false)
+    private RecruitmentRound round;
+
     @Column(name = "round_name", nullable = false, length = 100)
     private String roundName;
 
@@ -56,9 +61,16 @@ public class Interview {
     protected Interview() {
     }
 
-    public Interview(Application application) {
+    public Interview(Application application, RecruitmentRound round) {
         this.application = application;
+        this.round = round;
         this.status = InterviewStatus.SCHEDULED;
+    }
+
+    /** Also used by ApplicationService, which cancels the interviews of a finished application. */
+    public String auditLabel() {
+        return roundName + " for " + application.getStudent().getUser().getName()
+                + " (" + application.getJob().getCompany().getCompanyName() + ")";
     }
 
     public Long getId() {
@@ -67,6 +79,10 @@ public class Interview {
 
     public Application getApplication() {
         return application;
+    }
+
+    public RecruitmentRound getRound() {
+        return round;
     }
 
     public String getRoundName() {

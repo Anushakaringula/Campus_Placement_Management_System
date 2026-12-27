@@ -7,11 +7,12 @@ import Card from '../../components/Card'
 import ConfirmAction from '../../components/ConfirmAction'
 import DetailList from '../../components/DetailList'
 import PageHeader from '../../components/PageHeader'
+import SkillList from '../../components/SkillList'
 import TextLink from '../../components/TextLink'
 import VerificationBadge from '../../components/VerificationBadge'
 import { useFetch } from '../../hooks/useFetch'
 import { formatTimestampDate } from '../../utils/format'
-import { formatCgpa } from '../../utils/profile'
+import { academicItems } from '../../utils/profile'
 import ReturnProfileForm from './ReturnProfileForm'
 
 function ReviewCard({ student, onChange, onReload }) {
@@ -58,7 +59,7 @@ function ReviewCard({ student, onChange, onReload }) {
                 <ConfirmAction
                   label="Verify"
                   title={`Verify ${student.name}?`}
-                  description={`You confirm that you checked roll number ${student.rollNumber}, ${student.branch}, ${student.graduationYear} and CGPA ${formatCgpa(student.cgpa)}. The student can then apply for jobs.`}
+                  description={`You confirm that you checked every submitted detail of roll number ${student.rollNumber}, except the skills. The student can then apply for jobs.`}
                   confirmLabel="Verify profile"
                   success="Profile verified"
                   run={() => verifyStudent(student)}
@@ -92,19 +93,28 @@ export default function StudentDetailsPage() {
             <PageHeader title={student.name} description={student.rollNumber} />
             <div className="grid items-start gap-5 lg:grid-cols-3">
               <ReviewCard student={student} onChange={request.setData} onReload={request.reload} />
-              <Card title="Submitted details" className="lg:col-span-2">
-                <DetailList
-                  items={[
-                    ['Name', student.name],
-                    ['Email', student.email],
-                    ['Roll number', student.rollNumber],
-                    ['Branch', student.branch],
-                    ['Graduation year', student.graduationYear],
-                    ['CGPA', formatCgpa(student.cgpa)],
-                    ['Phone number', student.phoneNumber],
-                  ]}
-                />
-              </Card>
+              <div className="space-y-5 lg:col-span-2">
+                <Card title="Submitted details">
+                  <DetailList
+                    items={[
+                      ['Name', student.name],
+                      ['Email', student.email],
+                      ['Roll number', student.rollNumber],
+                      ...academicItems(student),
+                      ['Phone number', student.phoneNumber],
+                    ]}
+                  />
+                  {!student.branchName && (
+                    <p className="mt-5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+                      This branch is not in the standard list, so jobs that ask for a branch will not accept this
+                      student. The student can choose one in the profile.
+                    </p>
+                  )}
+                </Card>
+                <Card title="Skills" description="Declared by the student. They are not part of your review.">
+                  <SkillList skills={student.skills} />
+                </Card>
+              </div>
             </div>
           </>
         )}

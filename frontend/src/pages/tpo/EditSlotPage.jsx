@@ -26,7 +26,7 @@ export default function EditSlotPage() {
         slot.status === 'AVAILABLE' ? (
           <>
             <PageHeader title="Edit slot" description="Only available slots can be edited." />
-            <Card className="max-w-3xl">
+            <Card className="max-w-4xl">
               <SlotForm slot={slot} onSave={save} cancelTo={detailsPath} />
             </Card>
           </>

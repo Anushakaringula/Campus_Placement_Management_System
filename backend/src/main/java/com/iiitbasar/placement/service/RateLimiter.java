@@ -1,7 +1,9 @@
 package com.iiitbasar.placement.service;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -51,5 +53,24 @@ public class RateLimiter {
         }
         windows.put(key, new Window(window.endsAt(), window.count() + 1));
         return true;
+    }
+
+    /** The same as allow(), but over the limit the request ends with 429. */
+    public void require(String key, int limit) {
+        if (!allow(key, limit)) {
+            throw new ResponseStatusException(
+                HttpStatus.TOO_MANY_REQUESTS,
+                "Too many attempts. Please wait a while and try again."
+            );
+        }
+    }
+
+    /**
+     * Takes one request back. Login counts every attempt before it checks the password, so many
+     * attempts at the same moment cannot slip through, and takes the successful ones back.
+     */
+    public synchronized void undo(String key) {
+        windows.computeIfPresent(key, (k, window) ->
+            window.count() <= 1 ? null : new Window(window.endsAt(), window.count() - 1));
     }
 }

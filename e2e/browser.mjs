@@ -3,10 +3,13 @@ import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import puppeteer from 'puppeteer-core'
+import { openMailbox } from './mailbox.mjs'
 
 const URL_BASE = process.env.E2E_URL
 const TIMEOUT = 8000
 export const PASSWORD = 'password123'
+/** Of the account that run.sh lets the backend create at its first start. */
+const TPO_PASSWORD = 'password12345'
 
 function findChrome() {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH
@@ -28,7 +31,10 @@ export async function launch() {
     args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
   })
   const problems = []
-  return { problems, close: () => browser.close(), newUser: () => newUser(browser, problems) }
+  return { problems, close: async () => {
+      ;(await openMailbox()).close()
+      await browser.close()
+    }, newUser: () => newUser(browser, problems) }
 }
 
 /** Opens a separate browser session, so several users can be signed in at once. */
@@ -36,6 +42,16 @@ async function newUser(browser, problems) {
   const page = await (await browser.createBrowserContext()).newPage()
   await page.setViewport({ width: 1280, height: 850 })
   page.setDefaultTimeout(TIMEOUT)
+  // Tests look at the files the website made. Its security policy does not let them load one by its address.
+  await page.evaluateOnNewDocument(() => {
+    const create = URL.createObjectURL
+    window.createdFiles = {}
+    URL.createObjectURL = (file) => {
+      const url = create.call(URL, file)
+      window.createdFiles[url] = file
+      return url
+    }
+  })
   page.on('pageerror', (error) => problems.push(error.message))
   page.on('console', (message) => {
     // Expected 4xx responses are logged by the browser too, so ignore those.
@@ -71,6 +87,12 @@ async function newUser(browser, problems) {
       for (const [name, value] of Object.entries(values)) {
         const input = await page.waitForSelector(`:is(form, dialog) [name="${name}"]`, { visible: true })
         const isPicker = await input.evaluate((el) => el.type.startsWith('date') || el.type === 'time')
+        if (await input.evaluate((el) => el.tagName === 'SELECT')) {
+          // The options can still be loading.
+          await waitFor((el, v) => [...el.options].some((o) => o.value === v), `option ${value} in ${name}`, input, value)
+          await input.select(value)
+          continue
+        }
         if (isPicker) {
           await input.evaluate((el, v) => {
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v)
@@ -78,9 +100,17 @@ async function newUser(browser, problems) {
           }, value)
           continue
         }
-        await input.click({ clickCount: 3 })
+        await input.click({ count: 3 })
         await page.keyboard.press('Backspace')
         if (value) await input.type(value)
+      }
+    },
+
+    /** Ticks or unticks options of a checkbox group by their values. */
+    async toggle(name, ...values) {
+      for (const value of values) {
+        const box = await page.waitForSelector(`form input[type=checkbox][name="${name}"][value="${value}"]`)
+        await box.click()
       }
     },
 
@@ -113,7 +143,7 @@ async function newUser(browser, problems) {
 
     async search(text) {
       const input = await page.waitForSelector('input[type=search]')
-      await input.click({ clickCount: 3 })
+      await input.click({ count: 3 })
       await page.keyboard.press('Backspace')
       if (text) await input.type(text)
     },
@@ -135,15 +165,25 @@ async function newUser(browser, problems) {
 
     async register(name, email) {
       await user.open('/register')
-      await user.fill({ name, email, password: PASSWORD, confirmPassword: PASSWORD })
+      const mailbox = await openMailbox()
+      await user.fill({ name, email })
+      await user.submit()
+      await user.sees('Check your email')
+      await user.open((await mailbox.registrationLink(email)).path)
+      await user.fill({ password: PASSWORD, confirmPassword: PASSWORD })
       await user.submit()
       await user.isAt('/login')
     },
 
-    async login(email, password = PASSWORD) {
+    async login(email, password = email === 'tpo@example.com' ? TPO_PASSWORD : PASSWORD) {
       await user.open('/login')
       await user.fill({ email, password })
       await user.submit()
+    },
+
+    async logOut() {
+      await (await page.waitForSelector('header button[aria-expanded]:has(.rounded-full.size-9)')).click()
+      await user.click('Log out')
     },
 
     hasButton: (name) =>

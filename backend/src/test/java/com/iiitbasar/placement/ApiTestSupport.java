@@ -1,5 +1,8 @@
 package com.iiitbasar.placement;
 
+import com.iiitbasar.placement.enums.Role;
+import com.iiitbasar.placement.service.RateLimiter;
+import com.iiitbasar.placement.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -7,17 +10,21 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +52,12 @@ abstract class ApiTestSupport {
     @Autowired
     private JsonMapper json;
 
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private RateLimiter limits;
+
     private final HttpClient http = HttpClient.newHttpClient();
 
     /** Slots cannot overlap, so every createDrive() uses its own day. */
@@ -57,12 +70,26 @@ abstract class ApiTestSupport {
 
     @BeforeEach
     void createUsers() {
-        // Only scripts/test-isolated.sh creates this table, so a real database is never cleared.
-        assertThat(jdbc.queryForObject("SELECT to_regclass('isolated_test_marker')::text", String.class))
-            .as("refusing to run against a database not created by test-isolated.sh")
-            .isNotNull();
+        // Only scripts/test-isolated.sh creates this second database, so real tables are never cleared.
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM pg_database WHERE datname = 'isolated_test_marker'", Integer.class))
+            .as("refusing to run against a server not created by test-isolated.sh")
+            .isEqualTo(1);
 
-        jdbc.execute("TRUNCATE users, students, companies, jobs, applications CASCADE");
+        jdbc.execute("TRUNCATE users, students, companies, jobs, applications, pending_registrations CASCADE");
+        // CASCADE emptied this one too, because it names its last editor. As in migration 011.
+        jdbc.execute("""
+            TRUNCATE placement_policies CASCADE;
+            INSERT INTO placement_policies (id, placement_starts_at, placed_students, verification_required, version)
+            VALUES (1, 'SELECTION', 'NO_JOBS', TRUE, 0)""");
+        // The application cannot empty this table. Only a test database's owner does this.
+        jdbc.execute("""
+            ALTER TABLE audit_logs DISABLE TRIGGER audit_logs_append_only;
+            TRUNCATE audit_logs;
+            ALTER TABLE audit_logs ENABLE TRIGGER audit_logs_append_only""");
+
+        // All tests come from one address, so the attempts of one test must not count for the next.
+        ((Map<?, ?>) ReflectionTestUtils.getField(limits, "windows")).clear();
 
         register("tpo@example.com");
         jdbc.update("UPDATE users SET role = 'TPO' WHERE email = 'tpo@example.com'");
@@ -103,9 +130,64 @@ abstract class ApiTestSupport {
         }
     }
 
+    /** Uploads a resume. A null content sends the form without a file. */
+    Reply upload(String token, String fileName, byte[] content, boolean makeDefault) {
+        return uploadTo("/students/me/resumes", token, fileName, content, Map.of("makeDefault", "" + makeDefault));
+    }
+
+    /** Sends a form with a file the way a browser does. */
+    Reply uploadTo(String path, String token, String fileName, byte[] content, Map<String, String> fields) {
+        try {
+            String line = "--test-boundary\r\nContent-Disposition: form-data; name=";
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            if (content != null) {
+                body.write((line + "\"file\"; filename=\"" + fileName + "\"\r\nContent-Type: application/pdf\r\n\r\n")
+                    .getBytes(StandardCharsets.UTF_8));
+                body.write(content);
+                body.write("\r\n".getBytes(StandardCharsets.UTF_8));
+            }
+            for (Map.Entry<String, String> field : fields.entrySet()) {
+                body.write((line + "\"" + field.getKey() + "\"\r\n\r\n" + field.getValue() + "\r\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            }
+            body.write("--test-boundary--\r\n".getBytes(StandardCharsets.UTF_8));
+            HttpRequest.Builder request = HttpRequest
+                .newBuilder(URI.create("http://localhost:" + port + "/api" + path))
+                .header("Content-Type", "multipart/form-data; boundary=test-boundary")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()));
+            if (token != null) {
+                request.header("Authorization", "Bearer " + token);
+            }
+            HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            String raw = response.body();
+            String type = response.headers().firstValue("Content-Type").orElse("");
+            return new Reply(response.statusCode(), raw, type.contains("json") ? json.readTree(raw) : null);
+        } catch (Exception e) {
+            throw new IllegalStateException("upload " + fileName, e);
+        }
+    }
+
+    HttpResponse<byte[]> download(String path, String token) {
+        try {
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api" + path));
+            if (token != null) {
+                request.header("Authorization", "Bearer " + token);
+            }
+            return http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+        } catch (Exception e) {
+            throw new IllegalStateException(path, e);
+        }
+    }
+
+    /** A tiny PDF. Different text makes a different file. */
+    static byte[] pdf(String text) {
+        return ("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n% " + text + "\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n")
+            .getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Creates a student account directly. RegistrationApiTest tests the way through the email. */
     void register(String email) {
-        assertThat(call("POST", "/auth/register", null,
-            Map.of("name", "Test User", "email", email, "password", PASSWORD)).status()).isEqualTo(201);
+        userService.createAccount("Test User", email, PASSWORD, Role.STUDENT);
     }
 
     String login(String email) {
@@ -125,7 +207,7 @@ abstract class ApiTestSupport {
     Map<String, Object> job(LocalDate deadline) {
         return new HashMap<>(Map.of(
             "title", "Software Engineer", "description", "Build things", "location", "Hyderabad",
-            "minimumCgpa", 8.0, "graduationYear", 2027, "salary", 850000,
+            "minimumCgpa", 8.0, "graduationYears", List.of(2027), "salary", 850000,
             "applicationDeadline", deadline.toString()));
     }
 
@@ -137,6 +219,10 @@ abstract class ApiTestSupport {
         long id = createJob(token, job(TODAY.plusDays(5)));
         assertThat(call("PATCH", "/company/jobs/" + id + "/publish", token, null).status()).isEqualTo(200);
         return id;
+    }
+
+    long userId(String email) {
+        return jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, email);
     }
 
     long companyId(String name) {

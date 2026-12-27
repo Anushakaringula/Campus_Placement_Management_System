@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import toast from 'react-hot-toast'
 import { getCompanyApplication } from '../../api/applications'
 import { scheduleInterview } from '../../api/interviews'
@@ -11,6 +11,7 @@ import InterviewForm from './InterviewForm'
 
 export default function ScheduleInterviewPage() {
   const { id } = useParams()
+  const [params] = useSearchParams()
   const navigate = useNavigate()
   const request = useFetch(useCallback(() => getCompanyApplication(id), [id]))
   const applicantPath = `/company/applications/${id}`
@@ -27,8 +28,8 @@ export default function ScheduleInterviewPage() {
         applicant.status === 'SHORTLISTED' ? (
           <>
             <PageHeader title="Schedule interview" description={`${applicant.studentName}, ${applicant.jobTitle}`} />
-            <Card className="max-w-3xl">
-              <InterviewForm onSave={save} cancelTo={applicantPath} />
+            <Card className="max-w-4xl">
+              <InterviewForm roundName={params.get('round') ?? ''} onSave={save} cancelTo={applicantPath} />
             </Card>
           </>
         ) : (

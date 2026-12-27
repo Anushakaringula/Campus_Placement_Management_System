@@ -42,7 +42,7 @@ export const validateNewPassword = ({ password, confirmPassword }) =>
     confirmPassword: confirmPasswordError(password, confirmPassword),
   })
 
-export function validateRegistration({ name, email, password, confirmPassword }) {
+export function validateRegistration({ name, email }) {
   let nameError = ''
   if (!name.trim()) nameError = 'Full name is required'
   else if (name.trim().length > 100) nameError = 'Name must be 100 characters or fewer'
@@ -50,12 +50,38 @@ export function validateRegistration({ name, email, password, confirmPassword })
   return withoutEmpty({
     name: nameError,
     email: emailError(email),
-    password: newPasswordError(password),
-    confirmPassword: confirmPasswordError(password, confirmPassword),
   })
 }
 
-export function validateProfile({ rollNumber, branch, graduationYear, cgpa, phoneNumber }) {
+const percentageError = (value) =>
+  value.trim() && (!/^\d{1,3}(\.\d{1,2})?$/.test(value.trim()) || Number(value) > 100)
+    ? 'Enter a percentage from 0 to 100 with up to 2 decimals'
+    : ''
+
+const countError = (value) =>
+  value.trim() && (!/^\d{1,3}$/.test(value.trim()) || Number(value) > 100) ? 'Enter a whole number from 0 to 100' : ''
+
+function preDegreeErrors(qualification, percentage) {
+  if (percentage.trim() && !qualification)
+    return {
+      preDegreeQualification: 'Choose what this percentage is for',
+      preDegreePercentage: percentageError(percentage),
+    }
+  if (qualification && !percentage.trim()) return { preDegreePercentage: 'Add the percentage for this qualification' }
+  return { preDegreePercentage: percentageError(percentage) }
+}
+
+function backlogErrors(active, total) {
+  const errors = { activeBacklogs: countError(active), totalBacklogs: countError(total) }
+  if (errors.activeBacklogs || errors.totalBacklogs) return errors
+  if (total.trim() && !active.trim()) return { activeBacklogs: 'Enter 0 if you have none' }
+  if (active.trim() && !total.trim()) return { totalBacklogs: 'Enter 0 if you never had one' }
+  if (Number(active) > Number(total)) return { activeBacklogs: 'Active backlogs cannot be more than total backlogs' }
+  return {}
+}
+
+export function validateProfile(form) {
+  const { rollNumber, branch, graduationYear, cgpa, phoneNumber } = form
   const errors = {}
   const roll = rollNumber.trim()
   const year = graduationYear.trim()
@@ -66,8 +92,7 @@ export function validateProfile({ rollNumber, branch, graduationYear, cgpa, phon
   else if (roll.length > 30) errors.rollNumber = 'Roll number must be 30 characters or fewer'
   else if (!/^[A-Za-z0-9/-]+$/.test(roll)) errors.rollNumber = 'Use only letters, numbers, hyphens and slashes'
 
-  if (!branch.trim()) errors.branch = 'Branch is required'
-  else if (branch.trim().length > 50) errors.branch = 'Branch must be 50 characters or fewer'
+  if (!branch) errors.branch = 'Choose your branch'
 
   if (!year) errors.graduationYear = 'Graduation year is required'
   else if (!/^\d{4}$/.test(year) || Number(year) < 2000 || Number(year) > 2100)
@@ -76,6 +101,15 @@ export function validateProfile({ rollNumber, branch, graduationYear, cgpa, phon
   if (!score) errors.cgpa = 'CGPA is required'
   else if (!/^\d{1,2}(\.\d{1,2})?$/.test(score) || Number(score) > 10)
     errors.cgpa = 'Enter a value from 0 to 10 with up to 2 decimals'
+
+  Object.assign(
+    errors,
+    withoutEmpty({
+      tenthPercentage: percentageError(form.tenthPercentage),
+      ...preDegreeErrors(form.preDegreeQualification, form.preDegreePercentage),
+      ...backlogErrors(form.activeBacklogs, form.totalBacklogs),
+    }),
+  )
 
   if (phone && !/^\d{10}$/.test(phone)) errors.phoneNumber = 'Phone number must contain 10 digits'
 
@@ -113,9 +147,9 @@ export function validateNewCompany(form) {
 }
 
 /** Only the title is needed for a draft. The backend checks the rest when publishing. */
-export function validateJob({ title, description, location, minimumCgpa, graduationYear, salary }) {
+export function validateJob(form) {
+  const { title, description, location, minimumCgpa, salary } = form
   const cgpa = minimumCgpa.trim()
-  const year = graduationYear.trim()
   const pay = salary.trim()
 
   return withoutEmpty({
@@ -128,18 +162,20 @@ export function validateJob({ title, description, location, minimumCgpa, graduat
       cgpa && (!/^\d{1,2}(\.\d{1,2})?$/.test(cgpa) || Number(cgpa) > 10)
         ? 'Enter a value from 0 to 10 with up to 2 decimals'
         : '',
-    graduationYear:
-      year && (!/^\d{4}$/.test(year) || Number(year) < 2000 || Number(year) > 2100)
-        ? 'Enter a year between 2000 and 2100'
-        : '',
+    minimumTenthPercentage: percentageError(form.minimumTenthPercentage),
+    minimumPreDegreePercentage: percentageError(form.minimumPreDegreePercentage),
+    maximumActiveBacklogs: countError(form.maximumActiveBacklogs),
+    maximumTotalBacklogs: countError(form.maximumTotalBacklogs),
   })
 }
 
 const WEB_LINK = /^https?:\/\/[^\s/?#]+\S*$/
 
-export function validateApplication({ resumeUrl }) {
+/** The link counts only if the student chose to use one. */
+export function validateApplication({ resume, resumeUrl }) {
+  if (resume !== 'LINK') return {}
   const link = resumeUrl.trim()
-  let error = tooLong(resumeUrl, 255, 'Resume link')
+  let error = link ? tooLong(resumeUrl, 255, 'Resume link') : 'Enter the link to your resume'
   if (link && !WEB_LINK.test(link)) error = 'Enter a full link that starts with http:// or https://'
   return withoutEmpty({ resumeUrl: error })
 }
@@ -224,23 +260,103 @@ export const validateBookingRejection = ({ reason }) =>
   withoutEmpty({ reason: reasonError(reason, 500, 'Tell the company why') })
 
 /** The backend checks that the time is in the future, using its own clock. */
-export function validateInterview({ roundName, scheduledAt, mode, venue, meetingLink }) {
+/** Errors of the place, for an interview or a round. */
+function validatePlace({ mode, venue, meetingLink }, event) {
   let linkError = ''
   if (mode === 'ONLINE') {
-    if (!meetingLink.trim()) linkError = 'Add a meeting link for an online interview'
+    if (!meetingLink.trim()) linkError = `Add a meeting link for an online ${event}`
     else if (!WEB_LINK.test(meetingLink.trim())) linkError = 'Enter a full link that starts with http:// or https://'
     else linkError = tooLong(meetingLink, 500, 'Meeting link')
   }
 
   let venueError = ''
   if (mode === 'OFFLINE')
-    venueError = venue.trim() ? tooLong(venue, 255, 'Venue') : 'Add a venue for an offline interview'
+    venueError = venue.trim() ? tooLong(venue, 255, 'Venue') : `Add a venue for an offline ${event}`
 
+  return { venue: venueError, meetingLink: linkError }
+}
+
+export function validateInterview(form) {
+  const { roundName, scheduledAt, mode } = form
   return withoutEmpty({
     roundName: roundName.trim() ? tooLong(roundName, 100, 'Round name') : 'Round name is required',
     scheduledAt: scheduledAt ? '' : 'Interview date and time are required',
     mode: mode ? '' : 'Choose a mode',
-    venue: venueError,
-    meetingLink: linkError,
+    ...validatePlace(form, 'interview'),
   })
 }
+
+/** The backend checks that the deadline is in the future, using its own clock. */
+export function validateOffer(form) {
+  const pay = form.annualCompensation.trim()
+  const deadlineDay = form.acceptanceDeadline.slice(0, 10)
+  let joiningError = ''
+  if (!form.joiningDate) joiningError = 'Joining date is required'
+  else if (form.joiningDate < deadlineDay) joiningError = 'The joining date cannot be before the acceptance deadline'
+
+  return withoutEmpty({
+    jobTitle: form.jobTitle.trim() ? tooLong(form.jobTitle, 150, 'Job title') : 'Job title is required',
+    annualCompensation:
+      /^\d{1,8}(\.\d{1,2})?$/.test(pay) && Number(pay) > 0
+        ? ''
+        : 'Enter rupees per year as a plain number, such as 850000',
+    employmentType: form.employmentType ? '' : 'Choose an employment type',
+    workLocation: form.workLocation.trim() ? tooLong(form.workLocation, 150, 'Work location') : 'Work location is required',
+    joiningDate: joiningError,
+    acceptanceDeadline: form.acceptanceDeadline ? '' : 'Acceptance deadline is required',
+    additionalInstructions: tooLong(form.additionalInstructions, 2000, 'Instructions'),
+  })
+}
+
+/** This year, its neighbours, and the years that are already saved. */
+export function nearbyYears(saved = []) {
+  const thisYear = new Date().getFullYear()
+  return [...new Set([...saved.map(String), ...Array.from({ length: 7 }, (_, i) => String(thisYear - 1 + i))])].sort()
+}
+
+/** The same rules as PlacementPolicyService, so contradictions are shown before the confirmation. */
+export function validatePolicy(form) {
+  const dream = form.placedStudents === 'DREAM_JOBS'
+  const fromAcceptance = form.placementStartsAt === 'OFFER_ACCEPTANCE'
+  const maximum = form.maximumAcceptedOffers.trim()
+  const salary = dream ? form.dreamMinimumSalary.trim() : ''
+  const increase = dream ? form.dreamMinimumIncrease.trim() : ''
+
+  let maximumError = ''
+  if (maximum && (!/^\d+$/.test(maximum) || Number(maximum) < 1 || Number(maximum) > 20)) {
+    maximumError = 'Enter a whole number from 1 to 20, or leave it empty'
+  } else if (Number(maximum) === 1 && fromAcceptance && form.placedStudents !== 'NO_JOBS') {
+    maximumError =
+      'Placed students have already accepted 1 offer, so they could apply but never accept. Allow at least 2, or do not let placed students apply'
+  }
+
+  let salaryError = ''
+  if (salary && !(/^\d{1,8}(\.\d{1,2})?$/.test(salary) && Number(salary) > 0)) {
+    salaryError = 'Enter rupees per year as a plain number, such as 1000000'
+  } else if (dream && !salary && !increase) {
+    salaryError = 'Enter a minimum salary, a minimum increase, or both'
+  }
+
+  let increaseError = ''
+  if (increase && !(/^\d{1,4}(\.\d{1,2})?$/.test(increase) && Number(increase) > 0 && Number(increase) <= 1000)) {
+    increaseError = 'Enter a percentage above 0 and up to 1000'
+  } else if (increase && !fromAcceptance) {
+    increaseError =
+      'A selected student may not have an accepted offer to compare with. Leave this empty, or let restrictions begin at the acceptance of an offer'
+  }
+
+  return withoutEmpty({
+    dreamMinimumSalary: salaryError,
+    dreamMinimumIncrease: increaseError,
+    maximumAcceptedOffers: maximumError,
+  })
+}
+
+/** The schedule is optional while the process is being planned. */
+export const validateRound = (form) =>
+  withoutEmpty({
+    type: form.type ? '' : 'Choose a round type',
+    name: form.name.trim() ? tooLong(form.name, 100, 'Round name') : 'Round name is required',
+    instructions: tooLong(form.instructions, 2000, 'Instructions'),
+    ...validatePlace(form, 'round'),
+  })

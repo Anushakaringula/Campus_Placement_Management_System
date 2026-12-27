@@ -282,7 +282,7 @@ class ApplicationApiTest extends ApiTestSupport {
         assertThat(result.get("jobs").get("total").asLong()).isZero();
         assertThat(result.get("applications").get("total").asLong()).isZero();
         assertThat(result.get("placedStudents").asLong()).isZero();
-        assertThat(result.get("placementPercentage").asDouble()).isZero();
+        assertThat(result.get("placementPercentage").isNull()).as("no student, so no rate").isTrue();
 
         assertThat(call("GET", "/company/dashboard", companyA, null).body().get("jobs").get("total").asLong()).isZero();
         assertThat(call("GET", "/students/me/dashboard", student, null).body()

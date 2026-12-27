@@ -1,5 +1,6 @@
 package com.iiitbasar.placement.controller;
 
+import com.iiitbasar.placement.dto.SkillsRequest;
 import com.iiitbasar.placement.dto.StudentRequest;
 import com.iiitbasar.placement.dto.StudentResponse;
 import com.iiitbasar.placement.service.StudentService;
@@ -70,6 +71,17 @@ public class StudentController {
         );
     }
 
+
+    /** Separate from the profile, because skills never change its verification. */
+    @PutMapping("/me/skills")
+    public StudentResponse updateSkills(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody SkillsRequest request) {
+
+        return studentService.updateSkills(
+            Long.valueOf(jwt.getSubject()), request.skills()
+        );
+    }
 
     @GetMapping
     public ResponseEntity<List<StudentResponse>> getAllStudents() {

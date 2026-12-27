@@ -1,170 +1,150 @@
-import { Link } from 'react-router'
-import { UserRoundPlus } from 'lucide-react'
 import { getStudentDashboard } from '../../api/dashboards'
 import { getOpenJobs } from '../../api/jobs'
 import { getMyProfile } from '../../api/students'
 import AsyncContent from '../../components/AsyncContent'
-import Badge from '../../components/Badge'
 import Card from '../../components/Card'
-import DetailList from '../../components/DetailList'
-import EmptyState from '../../components/EmptyState'
 import InterviewPlace from '../../components/InterviewPlace'
-import ErrorState from '../../components/ErrorState'
 import PageHeader from '../../components/PageHeader'
-import PageLoader from '../../components/PageLoader'
-import StatList from '../../components/StatList'
 import TextLink from '../../components/TextLink'
-import { buttonClass } from '../../components/buttonStyles'
+import UpcomingEvents from '../../components/calendar/UpcomingEvents'
+import AttentionCard from '../../components/dashboard/AttentionCard'
+import CountsCard from '../../components/dashboard/CountsCard'
+import KeyNumbers from '../../components/dashboard/KeyNumbers'
 import { useAuth } from '../../hooks/useAuth'
 import { useFetch } from '../../hooks/useFetch'
 import { applicationStats } from '../../utils/applications'
-import { getErrorMessage } from '../../utils/errors'
-import { formatDateTime } from '../../utils/format'
-import { formatCgpa, getProfileCompletion } from '../../utils/profile'
+import { formatDateTime, plural } from '../../utils/format'
+import { getProfileCompletion } from '../../utils/profile'
 import VerificationNotice from './VerificationNotice'
 
-function CompletionCard({ profile }) {
-  const { completed, total, percent, missing } = getProfileCompletion(profile)
-  const done = completed === total
+const loadDashboard = async () => {
+  const [profile, jobs, stats] = await Promise.all([getMyProfile(), getOpenJobs(), getStudentDashboard()])
+  return { profile, jobs, stats }
+}
+
+function attention({ profile, stats }) {
+  const { missing } = getProfileCompletion(profile)
+  return [
+    stats.pendingOffers > 0 && {
+      text: `${plural(stats.pendingOffers, 'offer waits', 'offers wait')} for your answer.`,
+      to: '/student/offers',
+      action: 'Answer offers',
+    },
+    !profile && {
+      text: 'You have not created a profile yet. You need one to apply for jobs.',
+      to: '/student/profile',
+      action: 'Create profile',
+    },
+    profile?.verificationStatus === 'REJECTED' && {
+      text: 'The placement office returned your profile. Correct it and submit it again.',
+      to: '/student/profile',
+      action: 'Correct profile',
+    },
+    profile &&
+      missing.length > 0 && {
+        text: `Some jobs may need details that your profile does not have. Still needed: ${missing.join(', ')}.`,
+        to: '/student/profile',
+        action: 'Complete profile',
+      },
+  ]
+}
+
+const keyNumbers = ({ jobs, stats }) => [
+  ['Jobs for you', jobs.filter((job) => job.eligibility.eligible).length, `of ${plural(jobs.length, 'open job')}`],
+  ['My applications', stats.applications.total, `${stats.applications.shortlisted} on a shortlist now`],
+  ['Upcoming interviews', stats.upcomingInterviews],
+  ['Open offers', stats.pendingOffers],
+]
+
+const counts = ({ stats }) => [
+  {
+    title: 'Your applications',
+    items: applicationStats(stats.applications),
+    to: '/student/applications',
+    action: 'View applications',
+  },
+  { title: 'Interviews', items: [['Upcoming', stats.upcomingInterviews]], to: '/student/interviews', action: 'View interviews' },
+  { title: 'Offers', items: [['Waiting for your answer', stats.pendingOffers]], to: '/student/offers', action: 'View offers' },
+  {
+    title: 'Placement drives',
+    items: [
+      ['Scheduled', stats.scheduledDrives],
+      ['Ongoing', stats.ongoingDrives],
+    ],
+    to: '/student/drives',
+    action: 'View drives',
+  },
+]
+
+function NextInterview({ interview }) {
+  return (
+    <Card title="Next interview">
+      <div className="text-sm text-slate-700">
+        <p className="font-medium break-words text-slate-900">
+          {interview.roundName}, {interview.companyName}
+        </p>
+        <p className="mt-0.5">{formatDateTime(interview.scheduledAt)}</p>
+        <p className="mt-0.5 break-words">
+          <InterviewPlace interview={interview} />
+        </p>
+      </div>
+    </Card>
+  )
+}
+
+function ProfileCard({ profile }) {
+  const { percent } = getProfileCompletion(profile)
 
   return (
-    <Card
-      title="Profile completion"
-      action={<Badge tone={done ? 'success' : 'warning'}>{done ? 'Complete' : 'Incomplete'}</Badge>}
-    >
-      <p className="text-2xl font-semibold text-slate-900 tabular-nums">{percent}%</p>
+    <Card title="Your profile" action={<TextLink to="/student/profile" className="text-sm">View profile</TextLink>}>
+      <div className="flex justify-between gap-4 text-sm">
+        <span className="text-slate-600">Profile completion</span>
+        <span className="font-semibold text-slate-900 tabular-nums">{percent}%</span>
+      </div>
       <div
         role="progressbar"
         aria-label="Profile completion"
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
-        className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"
+        className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"
       >
         <div className="h-full rounded-full bg-navy-700" style={{ width: `${percent}%` }} />
       </div>
-      <p className="mt-3 text-sm text-slate-600">
-        {done ? `All ${total} details are saved.` : `Still needed: ${missing.join(', ')}.`}
-      </p>
+      {profile && (
+        <div className="mt-5 border-t border-slate-200 pt-4">
+          <VerificationNotice profile={profile} />
+        </div>
+      )}
     </Card>
   )
 }
 
 export default function StudentDashboard() {
   const { user } = useAuth()
-  const { status, data: profile, error, reload } = useFetch(getMyProfile)
-  const jobs = useFetch(getOpenJobs)
-  const dashboard = useFetch(getStudentDashboard)
+  const request = useFetch(loadDashboard)
 
   return (
     <>
-      <PageHeader
-        title={`Welcome, ${user.name}`}
-        description="Keep your academic details up to date for recruitment."
-        action={
-          profile && (
-            <Link to="/student/profile" className={buttonClass('secondary')}>
-              Manage profile
-            </Link>
-          )
-        }
-      />
-
-      {status === 'loading' && <PageLoader label="Loading your profile" />}
-      {status === 'error' && <ErrorState message={getErrorMessage(error)} onRetry={reload} />}
-      {status === 'success' && (
-        <div className="grid items-start gap-5 lg:grid-cols-3">
+      <PageHeader title={`Welcome, ${user.name}`} tab="Dashboard" description="Your next steps in campus recruitment." />
+      <AsyncContent request={request} label="Loading dashboard">
+        {(data) => (
           <div className="space-y-5">
-            <CompletionCard profile={profile} />
-            {profile && (
-              <Card title="Verification" action={<TextLink to="/student/profile" className="text-sm">View profile</TextLink>}>
-                <VerificationNotice profile={profile} />
-              </Card>
-            )}
+            <AttentionCard items={attention(data)} />
+            <KeyNumbers items={keyNumbers(data)} />
+            <div className="grid items-start gap-5 lg:grid-cols-3">
+              <div className="min-w-0 space-y-5 lg:col-span-2">
+                {data.stats.nextInterview && <NextInterview interview={data.stats.nextInterview} />}
+                <CountsCard rows={counts(data)} />
+              </div>
+              <div className="min-w-0 space-y-5">
+                <UpcomingEvents linkToCalendar />
+                <ProfileCard profile={data.profile} />
+              </div>
+            </div>
           </div>
-          <div className="space-y-5 lg:col-span-2">
-            <Card title="Academic profile">
-              {profile ? (
-                <DetailList
-                  items={[
-                    ['Roll number', profile.rollNumber],
-                    ['Branch', profile.branch],
-                    ['Graduation year', profile.graduationYear],
-                    ['CGPA', formatCgpa(profile.cgpa)],
-                  ]}
-                />
-              ) : (
-                <EmptyState
-                  icon={UserRoundPlus}
-                  title="You have not created a profile yet"
-                  description="Add your roll number, branch, graduation year and CGPA so the placement office can see you."
-                  action={
-                    <Link to="/student/profile" className={buttonClass()}>
-                      Create profile
-                    </Link>
-                  }
-                />
-              )}
-            </Card>
-            <Card title="Jobs" action={<TextLink to="/student/jobs" className="text-sm">View jobs</TextLink>}>
-              <AsyncContent request={jobs} label="Loading jobs">
-                {(list) => (
-                  <StatList
-                    items={[
-                      ['Available', list.length],
-                      ['Eligible for you', list.filter((job) => job.eligibility.eligible).length],
-                    ]}
-                  />
-                )}
-              </AsyncContent>
-            </Card>
-            <Card
-              title="Your applications"
-              action={<TextLink to="/student/applications" className="text-sm">View applications</TextLink>}
-            >
-              <AsyncContent request={dashboard} label="Loading applications">
-                {(stats) => <StatList items={applicationStats(stats.applications)} />}
-              </AsyncContent>
-            </Card>
-            <Card title="Interviews" action={<TextLink to="/student/interviews" className="text-sm">View interviews</TextLink>}>
-              <AsyncContent request={dashboard} label="Loading interviews">
-                {({ upcomingInterviews, nextInterview }) => (
-                  <>
-                    <StatList items={[['Upcoming', upcomingInterviews]]} />
-                    {nextInterview && (
-                      <div className="mt-5 border-t border-slate-200 pt-5 text-sm text-slate-700">
-                        <h3 className="text-xs font-medium text-slate-500">Next interview</h3>
-                        <p className="mt-1 font-medium break-words text-slate-900">
-                          {nextInterview.roundName}, {nextInterview.companyName}
-                        </p>
-                        <p className="mt-0.5">{formatDateTime(nextInterview.scheduledAt)}</p>
-                        <p className="mt-0.5 break-words">
-                          <InterviewPlace interview={nextInterview} />
-                        </p>
-                      </div>
-                    )}
-                  </>
-                )}
-              </AsyncContent>
-            </Card>
-            <Card
-              title="Placement drives"
-              action={<TextLink to="/student/drives" className="text-sm">View drives</TextLink>}
-            >
-              <AsyncContent request={dashboard} label="Loading placement drives">
-                {({ scheduledDrives, ongoingDrives }) => (
-                  <StatList
-                    items={[
-                      ['Scheduled', scheduledDrives],
-                      ['Ongoing', ongoingDrives],
-                    ]}
-                  />
-                )}
-              </AsyncContent>
-            </Card>
-          </div>
-        </div>
-      )}
+        )}
+      </AsyncContent>
     </>
   )
 }

@@ -1,3 +1,4 @@
+import TextLink from '../../components/TextLink'
 import VerificationBadge from '../../components/VerificationBadge'
 import { formatTimestampDate } from '../../utils/format'
 
@@ -9,12 +10,16 @@ export default function VerificationNotice({ profile }) {
     <div className="space-y-2 text-sm text-slate-700">
       <VerificationBadge status={status} />
       {status === 'PENDING' && (
-        <p>The placement office has to review your academic details before you can apply for jobs.</p>
+        <p>
+          The placement office has to review your academic details. Whether you can apply for jobs before that depends on
+          the <TextLink to="/student/placement-policy">placement policy</TextLink>. Applications you already sent are not
+          affected.
+        </p>
       )}
       {status === 'VERIFIED' && (
         <p>
           Reviewed on {formatTimestampDate(reviewedAt)}. Your academic details are locked. To correct them, ask the
-          placement office to return your profile.
+          placement office to return your profile. You can still add missing ones, but they need a new review.
         </p>
       )}
       {status === 'REJECTED' && (

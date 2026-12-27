@@ -20,7 +20,7 @@ export default function CreateSlotPage() {
         title="Create slot"
         description="Companies can request the slot as soon as you create it. Slots cannot overlap."
       />
-      <Card className="max-w-3xl">
+      <Card className="max-w-4xl">
         <SlotForm onSave={save} cancelTo="/tpo/slots" />
       </Card>
     </>

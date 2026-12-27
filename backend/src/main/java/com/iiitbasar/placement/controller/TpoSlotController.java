@@ -44,22 +44,24 @@ public class TpoSlotController {
 
     @PutMapping("/{id}")
     public SlotResponse updateSlot(
+            @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id,
             @Valid @RequestBody SlotRequest request) {
 
-        return slotService.updateSlot(id, request);
+        return slotService.updateSlot(Long.valueOf(jwt.getSubject()), id, request);
     }
 
     @PatchMapping("/{id}/block")
     public SlotResponse blockSlot(
+            @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id,
             @Valid @RequestBody BlockSlotRequest request) {
 
-        return slotService.blockSlot(id, request.reason());
+        return slotService.blockSlot(Long.valueOf(jwt.getSubject()), id, request.reason());
     }
 
     @PatchMapping("/{id}/unblock")
-    public SlotResponse unblockSlot(@PathVariable Long id) {
-        return slotService.unblockSlot(id);
+    public SlotResponse unblockSlot(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return slotService.unblockSlot(Long.valueOf(jwt.getSubject()), id);
     }
 }

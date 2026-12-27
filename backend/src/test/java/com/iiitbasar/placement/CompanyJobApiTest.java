@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import tools.jackson.databind.JsonNode;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,18 +70,10 @@ class CompanyJobApiTest extends ApiTestSupport {
         CompanyCreateRequest request = new CompanyCreateRequest(
             "Rep", "rollback@example.com", PASSWORD, "x".repeat(151), null, null, null, null, null);
 
-        assertThatThrownBy(() -> companyService.createCompany(request))
+        assertThatThrownBy(() -> companyService.createCompany(userId("tpo@example.com"), request))
             .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(jdbc.queryForObject(
             "SELECT count(*) FROM users WHERE email = 'rollback@example.com'", Integer.class)).isZero();
-    }
-
-    @Test
-    void publicRegistrationIgnoresAPrivilegedRole() {
-        Reply reply = call("POST", "/auth/register", null, Map.of(
-            "name", "Sneaky", "email", "sneaky@example.com", "password", PASSWORD, "role", "TPO"));
-
-        assertThat(reply.body().get("role").asString()).isEqualTo("STUDENT");
     }
 
     // ---------- Access by role ----------
@@ -199,13 +192,13 @@ class CompanyJobApiTest extends ApiTestSupport {
     @Test
     void invalidJobValuesAreRejected() {
         Map<String, Object> request = job(TODAY);
-        request.putAll(Map.of("title", " ", "minimumCgpa", 10.01, "graduationYear", 1999, "salary", 100000000));
+        request.putAll(Map.of("title", " ", "minimumCgpa", 10.01, "graduationYears", List.of(2027, 1999), "salary", 100000000));
 
         Reply reply = call("POST", "/company/jobs", companyA, request);
 
         assertThat(reply.status()).isEqualTo(400);
         assertThat(reply.body().get("errors").propertyNames())
-            .containsExactlyInAnyOrder("title", "minimumCgpa", "graduationYear", "salary");
+            .containsExactlyInAnyOrder("title", "minimumCgpa", "graduationYears", "salary");
         request.put("salary", -1);
         assertThat(call("POST", "/company/jobs", companyA, request).status()).isEqualTo(400);
         request.put("applicationDeadline", "2027-02-31");

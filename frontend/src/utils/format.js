@@ -12,7 +12,7 @@ export function formatDate(date) {
 }
 
 export const formatMinimumCgpa = (cgpa) => (cgpa == null ? 'No minimum' : Number(cgpa).toFixed(2))
-export const formatGraduationYear = (year) => (year == null ? 'Any year' : String(year))
+export const formatGraduationYears = (years) => (years.length === 0 ? 'Any year' : years.join(', '))
 
 /** Date part of a backend timestamp such as 2026-12-23T12:25:38. */
 export const formatTimestampDate = (timestamp) => (timestamp ? formatDate(timestamp.slice(0, 10)) : null)
@@ -24,7 +24,8 @@ export function isWithinDates(timestamp, { from, to }) {
 }
 
 const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' })
-const formatTime = (timestamp) => time.format(new Date(`${timestamp}Z`))
+/** Such as "9:00 am". */
+export const formatTime = (timestamp) => time.format(new Date(`${timestamp}Z`))
 
 /** Times of a slot or drive in India, such as "9:00 am to 1:00 pm". Null for an older drive without a time. */
 export const formatTimeRange = ({ startAt, endAt }) =>
@@ -50,3 +51,6 @@ export function formatDateTime(timestamp) {
   }).format(new Date(`${timestamp}Z`))
   return `${text} IST`
 }
+
+/** Such as "1 job" and "2 jobs". */
+export const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`

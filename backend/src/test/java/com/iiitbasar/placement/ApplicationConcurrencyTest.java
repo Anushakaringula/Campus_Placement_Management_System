@@ -1,5 +1,6 @@
 package com.iiitbasar.placement;
 
+import com.iiitbasar.placement.dto.ApplicationRequest;
 import com.iiitbasar.placement.dto.StudentRequest;
 import com.iiitbasar.placement.service.ApplicationService;
 import com.iiitbasar.placement.service.JobService;
@@ -58,7 +59,7 @@ class ApplicationConcurrencyTest extends ConcurrencyTestSupport {
     void heldInsertMakesTheDuplicateHitTheUniqueConstraint() throws Exception {
         // The first insert is not committed, so the second request passes the exists check.
         Reply second = whileHolding(
-            () -> applicationService.apply(studentUser, jobId, null),
+            () -> applicationService.apply(studentUser, jobId, new ApplicationRequest(null, null)),
             this::apply);
 
         assertThat(second.status()).isEqualTo(409);
@@ -78,7 +79,7 @@ class ApplicationConcurrencyTest extends ConcurrencyTestSupport {
     @Test
     void closeWaitsForAnApplicationInProgressAndBothSucceed() throws Exception {
         Reply close = whileHolding(
-            () -> applicationService.apply(studentUser, jobId, null),
+            () -> applicationService.apply(studentUser, jobId, new ApplicationRequest(null, null)),
             () -> call("PATCH", "/company/jobs/" + jobId + "/close", companyA, null));
 
         assertThat(close.text("status")).isEqualTo("CLOSED");
@@ -105,11 +106,35 @@ class ApplicationConcurrencyTest extends ConcurrencyTestSupport {
 
         Reply verify = whileHolding(
             () -> studentService.updateProfile(studentUser,
-                new StudentRequest("B200001", "CSE", 2027, new BigDecimal("9.9"), null)),
+                request("9.9", null)),
             () -> call("PATCH", "/tpo/students/" + studentId + "/verify", tpo, seenByTpo));
 
         assertThat(verify.status()).isEqualTo(409);
         assertThat(jdbc.queryForObject("SELECT verification_status FROM students", String.class)).isEqualTo("PENDING");
+    }
+
+    @Test
+    void applyWaitsWhileAVerifiedStudentAddsDetailsAndIsThenRefused() {
+        Reply apply = whileHolding(
+            () -> studentService.updateProfile(studentUser, request("9.0", new BigDecimal("91.5"))),
+            this::apply);
+
+        assertThat(apply.status()).isEqualTo(422);
+        assertThat(apply.text("message")).contains("waiting for verification");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM applications", Integer.class)).isZero();
+    }
+
+    @Test
+    void applyUsesTheSkillsThatRemainAfterAnEditInProgress() {
+        studentService.updateSkills(studentUser, List.of("Java"));
+        jdbc.update("INSERT INTO job_required_skills (job_id, skill) VALUES (?, 'java')", jobId);
+
+        Reply apply = whileHolding(
+            () -> studentService.updateSkills(studentUser, List.of("Python")),
+            this::apply);
+
+        assertThat(apply.status()).isEqualTo(422);
+        assertThat(apply.text("message")).contains("Required skills not in your profile: java");
     }
 
     @Test
@@ -133,7 +158,7 @@ class ApplicationConcurrencyTest extends ConcurrencyTestSupport {
     void applyWaitsForADriveCancellationInProgressAndIsThenRefused() {
         long driveId = putJobInDrive();
 
-        Reply apply = whileHolding(() -> driveService.cancelDrive(driveId), this::apply);
+        Reply apply = whileHolding(() -> driveService.cancelDrive(userId("tpo@example.com"), driveId), this::apply);
 
         assertThat(apply.status()).isEqualTo(409);
         assertThat(apply.text("message")).contains("was cancelled");
@@ -145,7 +170,7 @@ class ApplicationConcurrencyTest extends ConcurrencyTestSupport {
         long driveId = putJobInDrive();
 
         Reply cancel = whileHolding(
-            () -> applicationService.apply(studentUser, jobId, null),
+            () -> applicationService.apply(studentUser, jobId, new ApplicationRequest(null, null)),
             () -> call("PATCH", "/tpo/drives/" + driveId + "/cancel", tpo, null));
 
         assertThat(cancel.text("status")).isEqualTo("CANCELLED");
@@ -159,7 +184,7 @@ class ApplicationConcurrencyTest extends ConcurrencyTestSupport {
         jdbc.update("UPDATE jobs SET status = 'DRAFT' WHERE id = ?", jobId);
 
         Reply publish = whileHolding(
-            () -> driveService.cancelDrive(driveId),
+            () -> driveService.cancelDrive(userId("tpo@example.com"), driveId),
             () -> call("PATCH", "/company/jobs/" + jobId + "/publish", companyA, null));
 
         assertThat(publish.status()).isEqualTo(400);
@@ -172,7 +197,7 @@ class ApplicationConcurrencyTest extends ConcurrencyTestSupport {
         String other = eligibleStudent("other");
 
         inTransaction(() -> {
-            applicationService.apply(studentUser, jobId, null);
+            applicationService.apply(studentUser, jobId, new ApplicationRequest(null, null));
             Future<Reply> second = threads.submit(() -> call("POST", "/jobs/" + jobId + "/apply", other, null));
             assertThat(get(second).status()).as("finishes while the first is still open").isEqualTo(201);
         });
@@ -209,7 +234,7 @@ class ApplicationConcurrencyTest extends ConcurrencyTestSupport {
         String other = eligibleStudent("other");
 
         inTransaction(() -> {
-            applicationService.apply(studentUser, jobId, null);
+            applicationService.apply(studentUser, jobId, new ApplicationRequest(null, null));
             Future<Reply> second = threads.submit(() -> call("POST", "/jobs/" + jobId + "/apply", other, null));
             assertThat(get(second).status()).as("finishes while the first is still open").isEqualTo(201);
         });
@@ -251,7 +276,7 @@ class ApplicationConcurrencyTest extends ConcurrencyTestSupport {
     @Test
     void otherDatabaseErrorsAreNotReportedAsDuplicates() {
         // Calling the service directly skips @Valid, so the database rejects the long link.
-        assertThatThrownBy(() -> applicationService.apply(studentUser, jobId, "x".repeat(256)))
+        assertThatThrownBy(() -> applicationService.apply(studentUser, jobId, new ApplicationRequest(null, "x".repeat(256))))
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -269,5 +294,10 @@ class ApplicationConcurrencyTest extends ConcurrencyTestSupport {
 
     private String statusOf(long id) {
         return jdbc.queryForObject("SELECT status FROM applications WHERE id = ?", String.class, id);
+    }
+
+    private static StudentRequest request(String cgpa, BigDecimal tenthPercentage) {
+        return new StudentRequest("B200001", "CSE", 2027, new BigDecimal(cgpa),
+            null, tenthPercentage, null, null, null, null, null);
     }
 }

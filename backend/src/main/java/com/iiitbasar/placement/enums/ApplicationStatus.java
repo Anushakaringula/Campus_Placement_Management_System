@@ -2,7 +2,10 @@ package com.iiitbasar.placement.enums;
 
 import java.util.Set;
 
-/** The only place that defines how an application may move between statuses. */
+/**
+ * The only place that defines how an application may move between statuses. There is one exception:
+ * ApplicationService.reopenAfterCorrection() takes back a rejection that a wrong round result caused.
+ */
 public enum ApplicationStatus {
     APPLIED,
     SHORTLISTED,

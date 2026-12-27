@@ -1,4 +1,5 @@
-import { formatDate, formatGraduationYear, formatMinimumCgpa, formatSalary } from '../utils/format'
+import { formatDate, formatSalary } from '../utils/format'
+import { eligibilityRules } from '../utils/jobs'
 import Card from './Card'
 import DetailList from './DetailList'
 import DriveDetails from './DriveDetails'
@@ -13,11 +14,12 @@ export default function JobDetails({ job, drivesPath }) {
           items={[
             ['Location', job.location],
             ['Annual salary', formatSalary(job.salary)],
-            ['Minimum CGPA', formatMinimumCgpa(job.minimumCgpa)],
-            ['Graduation year', formatGraduationYear(job.graduationYear)],
             ['Application deadline', formatDate(job.applicationDeadline)],
           ]}
         />
+      </Card>
+      <Card title="Eligibility rules" description="The placement policy of the placement office applies as well.">
+        <DetailList items={eligibilityRules(job)} />
       </Card>
       {job.drive && (
         <DriveDetails

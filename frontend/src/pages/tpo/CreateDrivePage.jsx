@@ -24,7 +24,7 @@ export default function CreateDrivePage() {
   return (
     <>
       <PageHeader title="Create placement drive" description="For a visit agreed directly with a company. Students see the drive as soon as you create it." />
-      <Card className="max-w-3xl">
+      <Card className="max-w-4xl">
         <AsyncContent request={request} label="Loading companies">
           {(companies) =>
             companies.length > 0 ? (

@@ -1,4 +1,4 @@
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
 import Button from '../../components/Button'
 import FormAlert from '../../components/FormAlert'
 import PasswordField from '../../components/PasswordField'
@@ -10,11 +10,10 @@ import { validateLogin } from '../../utils/validation'
 
 export default function LoginPage() {
   const { login } = useAuth()
-  const registeredEmail = useLocation().state?.registeredEmail ?? ''
 
   // GuestRoute redirects to the right dashboard as soon as login succeeds.
   const { field, formError, submitting, handleSubmit } = useForm({
-    initialValues: { email: registeredEmail, password: '' },
+    initialValues: { email: '', password: '' },
     validate: validateLogin,
     onSubmit: login,
   })

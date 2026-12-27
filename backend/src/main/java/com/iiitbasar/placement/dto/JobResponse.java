@@ -5,6 +5,7 @@ import com.iiitbasar.placement.enums.JobStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** Job as seen by its company and by the TPO. `drive` is null for a standalone job. */
 public record JobResponse(
@@ -14,7 +15,13 @@ public record JobResponse(
     String description,
     String location,
     BigDecimal minimumCgpa,
-    Integer graduationYear,
+    BigDecimal minimumTenthPercentage,
+    BigDecimal minimumPreDegreePercentage,
+    Integer maximumActiveBacklogs,
+    Integer maximumTotalBacklogs,
+    List<Integer> graduationYears,
+    List<BranchResponse> eligibleBranches,
+    List<String> requiredSkills,
     BigDecimal salary,
     LocalDate applicationDeadline,
     JobStatus status,

@@ -7,10 +7,10 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -94,13 +94,13 @@ public interface InterviewRepository
 
     List<Interview> findAllByApplication_IdAndStatus(Long applicationId, InterviewStatus status);
 
-    /** One UPDATE statement, so completed interviews are never touched. */
-    @Modifying
-    @Query("""
-        update Interview i
-        set i.status = com.iiitbasar.placement.enums.InterviewStatus.CANCELLED
-        where i.application.id = :applicationId
-          and i.status = com.iiitbasar.placement.enums.InterviewStatus.SCHEDULED
-        """)
-    int cancelScheduled(Long applicationId);
+    List<Interview> findAllByApplication_IdInAndStatusOrderById(
+            Collection<Long> applicationIds, InterviewStatus status);
+
+
+    // Rounds
+
+    List<Interview> findAllByRound_IdOrderByScheduledAtAscIdAsc(Long roundId);
+
+    boolean existsByApplication_Job_IdAndStatusNot(Long jobId, InterviewStatus status);
 }

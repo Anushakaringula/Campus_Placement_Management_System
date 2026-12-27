@@ -28,7 +28,7 @@ export default function RescheduleInterviewPage() {
         return (
           <>
             <PageHeader title="Reschedule interview" description={`${interview.studentName}, ${interview.jobTitle}`} />
-            <Card className="max-w-3xl">
+            <Card className="max-w-4xl">
               <InterviewForm interview={interview} onSave={save} cancelTo={applicantPath} />
             </Card>
           </>

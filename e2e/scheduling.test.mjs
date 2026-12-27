@@ -19,6 +19,13 @@ const sql = (statement) =>
   ]).toString().trim()
 
 const idFrom = (user) => new URL(user.page.url()).pathname.split('/').pop()
+/** A slot in the calendar, by the date and time at the start of its text. */
+const slotLink = async (user, start) =>
+  (await user.page.$$eval('main td a', (all) => all.map((a) => a.textContent))).find((text) => text.startsWith(start)) ?? null
+const openSlot = async (user, text) => {
+  const find = (t) => [...document.querySelectorAll('main td a')].find((a) => a.textContent === t)
+  await (await user.page.waitForFunction(find, {}, text)).click()
+}
 const slotId = (startAt) => sql(`SELECT id FROM drive_slots WHERE start_at = '${startAt}'`)
 
 const fillBooking = async (user, title, mode = 'Offline') => {
@@ -79,7 +86,7 @@ test('the slot form refuses missing, reversed, past and overlapping times', asyn
   await tpo.open('/tpo/slots/new')
   await tpo.fill({ date: '2098-01-06', startAt: '12:00', endAt: '15:00' })
   await tpo.submit()
-  await tpo.sees('This time overlaps the slot on 6 Jan 2098 from 09:00 to 13:00')
+  await tpo.sees('This time overlaps the slot on 6 Jan 2098 from 9:00 am to 1:00 pm')
   await tpo.screenshot('slot-form-overlap')
 
   // Starting exactly when the other slot ends is fine.
@@ -122,7 +129,7 @@ test('a company finds a slot in the calendar and the list, and its request is ch
   await wayne.open('/company/slots')
   await wayne.sees('January 2098')
   await wayne.screenshot('company-calendar')
-  assert.equal(await wayne.page.$('a[aria-label^="8 Jan 2098"]'), null, 'blocked slots are hidden')
+  assert.equal(await slotLink(wayne, '8 Jan 2098'), null, 'blocked slots are hidden')
   await wayne.click('Next month')
   await wayne.sees('February 2098')
   await wayne.click('List')
@@ -132,9 +139,10 @@ test('a company finds a slot in the calendar and the list, and its request is ch
   await wayne.sees('10 Feb 2098')
   await wayne.doesNotSee('15 Jan 2098')
   await wayne.filterDate('From date', '2098-01-01')
-  await wayne.click('Calendar')
+  // Not the link with the same name in the sidebar.
+  await wayne.page.locator('main button ::-p-text(Calendar)').click()
   await wayne.sees('January 2098')
-  await wayne.click('6 Jan 2098, 9:00 am to 1:00 pm, Available')
+  await openSlot(wayne, '6 Jan 2098, 9:00 am to 1:00 pm, Available')
 
   await wayne.sees('Request a placement drive')
   await wayne.submit()
@@ -155,7 +163,7 @@ test('a company finds a slot in the calendar and the list, and its request is ch
 test('a rejected request shows its reason and releases the slot', async () => {
   await stark.open('/company/slots')
   await stark.sees('January 2098')
-  assert.equal(await stark.page.$('a[aria-label^="6 Jan 2098, 9:00 am"]'), null, 'reserved slots are hidden')
+  assert.equal(await slotLink(stark, '6 Jan 2098, 9:00 am'), null, 'reserved slots are hidden')
   await student.open('/student/drives')
   await student.doesNotSee('Loading')
   await student.doesNotSee('Wayne Systems')
@@ -178,7 +186,7 @@ test('a rejected request shows its reason and releases the slot', async () => {
   await wayne.click('Wayne campus hiring')
   await wayne.sees('The hall is being repaired')
   await stark.open('/company/slots')
-  await stark.click('6 Jan 2098, 9:00 am to 1:00 pm, Available')
+  await openSlot(stark, '6 Jan 2098, 9:00 am to 1:00 pm, Available')
   await stark.sees('Request a placement drive')
 })
 
@@ -209,8 +217,8 @@ test('when two companies want one slot, the slower one gets the remaining slots'
   await stark.sees('This slot is no longer available. Choose another slot')
   await stark.isAt('/company/slots')
   await stark.sees('January 2098')
-  assert.equal(await stark.page.$('a[aria-label^="6 Jan 2098, 9:00 am"]'), null)
-  assert.notEqual(await stark.page.$('a[aria-label^="6 Jan 2098, 1:00 pm"]'), null)
+  assert.equal(await slotLink(stark, '6 Jan 2098, 9:00 am'), null)
+  assert.notEqual(await slotLink(stark, '6 Jan 2098, 1:00 pm'), null)
   await stark.screenshot('slot-taken')
 })
 
@@ -218,7 +226,7 @@ test('an approved request becomes a drive that the company and students see', as
   await tpo.open('/tpo/slots')
   await tpo.sees('January 2098')
   await tpo.screenshot('tpo-calendar')
-  await tpo.click('6 Jan 2098, 9:00 am to 1:00 pm, Reserved, Wayne Systems')
+  await openSlot(tpo, '6 Jan 2098, 9:00 am to 1:00 pm, Wayne Systems, Reserved')
   await tpo.click('Review request')
   await tpo.click('Approve')
   await tpo.click('Approve request')
@@ -334,7 +342,8 @@ test('a drive from before the calendar gets a slot before anything else', async 
   await tpo.submit()
   await tpo.sees('Drive scheduled')
   await tpo.sees('6 Jan 2098, 9:00 am to 1:00 pm IST')
-  assert.equal(await tpo.hasButton('Start drive'), true)
+  // The page is still loading right after the redirect, so this waits.
+  await tpo.sees('Start drive')
 })
 
 test('the TPO filters the calendar by status, company and dates', async () => {
