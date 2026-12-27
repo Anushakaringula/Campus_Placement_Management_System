@@ -324,6 +324,7 @@ class PasswordResetApiTest extends ConcurrencyTestSupport {
         try {
             MimeMessage message = nextEmail();
             assertThat(message.getRecipients(Message.RecipientType.TO)[0]).hasToString(recipient);
+            assertThat(bodies(message).toString()).as("no button, see Mailer.sendSecretLink").doesNotContain("href");
             Matcher link = LINK.matcher(bodies(message).getFirst());
             assertThat(link.find()).isTrue();
             return link.group(1);

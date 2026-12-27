@@ -66,8 +66,12 @@ confirm() {
 connection() {
   echo "Host:      $HOST"
   ask "SELECT 'Database:  ' || current_database() || E'\nUser:      ' || current_user
-    || E'\nServer:    PostgreSQL ' || current_setting('server_version')
-    || E'\nEncrypted: ' || COALESCE((SELECT version FROM pg_stat_ssl WHERE pid = pg_backend_pid() AND ssl), 'no')"
+    || E'\nServer:    PostgreSQL ' || current_setting('server_version')"
+  # Asked on this side. The server's pg_stat_ssl says "no" on Neon, because Neon's proxy ends the encryption.
+  local tls
+  tls="$(read_only psql -X -c '\conninfo' | grep -oE 'TLSv[0-9.]+' | head -1 || true)"
+  echo "Encrypted: ${tls:-no}"
+  [ "$TARGET" = local ] || [ -n "$tls" ] || fail "The connection to Neon is not encrypted. Nothing was changed"
 }
 
 history_exists() { [ "$(ask "SELECT to_regclass('public.flyway_schema_history') IS NOT NULL")" = t ]; }

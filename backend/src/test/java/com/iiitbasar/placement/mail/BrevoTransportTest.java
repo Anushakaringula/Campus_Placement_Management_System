@@ -72,6 +72,22 @@ class BrevoTransportTest {
         assertThat(brevo.requests).isEmpty();
     }
 
+    @Test
+    void aSecretLinkIsOnlyTextSoThatBrevoDoesNotReplaceIt() {
+        brevo.answer("POST /send", 201, "{}");
+        Mailer mailer = new Mailer(transport("secret-key"), "https://placement.example.com");
+        mailer.sendSecretLink("to@example.com", "Subject", "Message", "Label", "/reset?token=abc", "Note");
+        mailer.send("to@example.com", "Subject", "Message", "Label", "/path", "Note");
+
+        assertThat(html(0)).contains("https://placement.example.com/reset?token=abc", "Label")
+            .doesNotContain("href", "<a ");
+        assertThat(html(1)).contains("href=\"https://placement.example.com/path\"");
+    }
+
+    private String html(int request) {
+        return json.readTree(brevo.requests.get(request).body()).get("htmlContent").asString();
+    }
+
     private BrevoTransport transport(String key) {
         return new BrevoTransport(json, URI.create(brevo.url() + "/send"), key, "from@example.com");
     }

@@ -20,7 +20,7 @@ public class PasswordResetMailer {
     }
 
     public void send(String to, String token) {
-        mailer.send(
+        mailer.sendSecretLink(
             to,
             "Reset your password",
             "We received a request to reset the password of your account. The link works once and expires in "

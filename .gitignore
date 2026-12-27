@@ -67,3 +67,4 @@ e2e/shots/
 
 # Vercel CLI
 .vercel/
+.neon

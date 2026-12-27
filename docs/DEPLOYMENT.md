@@ -73,6 +73,12 @@ The backend refuses to start if the bucket is public. Its tables are not used, s
 Without an own domain Brevo may replace the sender with an address at `brevosend.com`, and emails may land in the spam folder.
 The free plan sends 300 emails a day. The backend stops notification emails at 200, so 100 stay for registrations and passwords.
 
+Brevo replaces the address of every button with one of its own, to count clicks. Only its Enterprise plan can switch that off. The emails for
+registration and password reset therefore have no button: their address is plain text, which Brevo leaves alone, so it never sees the token.
+
+A network that allows the internet only through a proxy, such as the one on the campus, blocks Brevo, Supabase and SMTP for the backend. Keep
+`STORAGE_TYPE=local` in `backend/.env` there, and expect no emails. Render needs no proxy.
+
 To try it on your computer first, add `MAIL_PROVIDER=brevo`, `BREVO_API_KEY` and `MAIL_FROM` to `backend/.env`, and use "Forgot password".
 
 ## 5. Render
