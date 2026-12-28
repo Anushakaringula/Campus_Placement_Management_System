@@ -22,6 +22,7 @@ export default function InterviewList({ interviews, renderSubtitle, renderAction
           <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
             {[
               ['Date and time', formatDateTime(interview.scheduledAt)],
+              ['Duration', `${interview.durationMinutes ?? 60} minutes`],
               ['Mode', INTERVIEW_MODES[interview.mode]],
               [interview.mode === 'ONLINE' ? 'Meeting' : 'Venue', <InterviewPlace key="place" interview={interview} />],
             ].map(([label, value]) => (

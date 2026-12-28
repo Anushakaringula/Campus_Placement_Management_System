@@ -15,6 +15,7 @@ export default function InterviewForm({ interview, roundName = '', onSave, cance
       roundName: interview?.roundName ?? roundName,
       // datetime-local uses YYYY-MM-DDTHH:mm, without seconds.
       scheduledAt: interview?.scheduledAt.slice(0, 16) ?? '',
+      durationMinutes: String(interview?.durationMinutes ?? 60),
       mode: interview?.mode ?? '',
       venue: interview?.venue ?? '',
       meetingLink: interview?.meetingLink ?? '',
@@ -30,6 +31,7 @@ export default function InterviewForm({ interview, roundName = '', onSave, cance
       <TextField label="Round name" hint="Such as Technical Round 1 or HR Round" {...field('roundName')} />
       <div className="grid gap-5 sm:grid-cols-2">
         <TextField label="Date and time" type="datetime-local" hint="Indian time (IST)" {...field('scheduledAt')} />
+        <TextField label="Duration (minutes)" inputMode="numeric" {...field('durationMinutes')} />
         <SelectField label="Mode" placeholder="Choose a mode" options={Object.entries(INTERVIEW_MODES)} {...mode} />
       </div>
       {mode.value === 'OFFLINE' && <TextField label="Venue" {...field('venue')} />}

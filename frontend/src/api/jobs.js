@@ -19,6 +19,7 @@ const toRequest = (form) => ({
   eligibleBranches: form.eligibleBranches,
   requiredSkills: form.requiredSkills,
   salary: numberOrNull(form.salary),
+  vacancies: numberOrNull(form.vacancies),
   applicationDeadline: form.applicationDeadline || null,
   driveId: form.driveId ? Number(form.driveId) : null,
 })
@@ -30,6 +31,8 @@ export const createJob = async (form) => (await client.post('/company/jobs', toR
 export const updateJob = async (id, form) => (await client.put(companyJob(id), toRequest(form))).data
 export const publishJob = async (id) => (await client.patch(`${companyJob(id)}/publish`)).data
 export const closeJob = async (id) => (await client.patch(`${companyJob(id)}/close`)).data
+export const changeVacancies = async (id, vacancies) =>
+  (await client.patch(`${companyJob(id)}/vacancies`, { vacancies: Number(vacancies) })).data
 
 // Student: open jobs, each with this student's eligibility.
 export const getOpenJobs = async () => (await client.get('/jobs')).data

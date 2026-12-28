@@ -24,7 +24,8 @@ export const shortlistApplicants = async (jobId, applicationIds) =>
 export const selectApplicants = async (jobId, applicationIds) =>
   (await client.patch(`/company/jobs/${encodeURIComponent(jobId)}/applications/select`, { applicationIds })).data
 export const selectApplicant = async (id) => (await client.patch(`${company(id)}/select`)).data
-export const rejectApplicant = async (id) => (await client.patch(`${company(id)}/reject`)).data
+/** `reason` is shown to the company and the TPO, never to the student. */
+export const rejectApplicant = async (id, reason) => (await client.patch(`${company(id)}/reject`, { reason })).data
 
 // TPO: read only.
 export const getAllApplications = async () => (await client.get('/tpo/applications')).data

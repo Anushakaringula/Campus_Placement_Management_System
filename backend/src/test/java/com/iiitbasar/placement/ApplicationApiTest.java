@@ -11,6 +11,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Applying, tracking, selecting candidates, TPO monitoring and dashboard counts. */
 class ApplicationApiTest extends ApiTestSupport {
 
+    private static final Map<String, Object> REASON = Map.of("reason", "Not a match");
+
     // ---------- Student ----------
 
     @Test
@@ -152,7 +154,7 @@ class ApplicationApiTest extends ApiTestSupport {
 
         call("PATCH", path + "/shortlist", companyA, null);
         applyOk(student, publishedJob(companyB));
-        call("PATCH", path + "/reject", companyA, null);
+        call("PATCH", path + "/reject", companyA, REASON);
         applyOk(student, publishedJob(companyB));
     }
 
@@ -177,7 +179,7 @@ class ApplicationApiTest extends ApiTestSupport {
         assertThat(call("PATCH", path + "/shortlist", companyA, null).status()).isEqualTo(409);
         assertThat(call("PATCH", path + "/select", companyA, null).text("status")).isEqualTo("SELECTED");
 
-        assertThat(call("PATCH", path + "/reject", companyA, null).status()).isEqualTo(409);
+        assertThat(call("PATCH", path + "/reject", companyA, REASON).status()).isEqualTo(409);
         assertThat(call("PATCH", "/students/me/applications/" + id + "/withdraw", student, null).status())
             .isEqualTo(409);
         assertThat(call("GET", "/students/me/applications/" + id, student, null).text("status"))
@@ -194,7 +196,7 @@ class ApplicationApiTest extends ApiTestSupport {
         call("PATCH", "/company/applications/" + shortlisted + "/shortlist", companyA, null);
 
         for (long id : new long[] {applied, shortlisted}) {
-            assertThat(call("PATCH", "/company/applications/" + id + "/reject", companyA, null).text("status"))
+            assertThat(call("PATCH", "/company/applications/" + id + "/reject", companyA, REASON).text("status"))
                 .isEqualTo("REJECTED");
         }
         assertThat(call("PATCH", "/students/me/applications/" + applied + "/withdraw", student, null).status())
@@ -211,9 +213,55 @@ class ApplicationApiTest extends ApiTestSupport {
         assertThat(call("GET", "/company/jobs/" + jobId + "/applications", companyB, null).status()).isEqualTo(404);
         assertThat(call("GET", "/company/applications", companyB, null).body().size()).isZero();
         for (String action : List.of("shortlist", "select", "reject")) {
-            assertThat(call("PATCH", path + "/" + action, companyB, null).status()).isEqualTo(404);
+            assertThat(call("PATCH", path + "/" + action, companyB, REASON).status()).isEqualTo(404);
         }
         assertThat(call("GET", path, companyA, null).text("status")).isEqualTo("APPLIED");
+    }
+
+    // ---------- Rejection details ----------
+
+    @Test
+    void aRejectionNeedsAReason() {
+        saveProfile("POST", 9.0, 2027);
+        String path = "/company/applications/" + applyOk(student, publishedJob(companyA));
+
+        assertThat(call("PATCH", path + "/reject", companyA, null).status()).isEqualTo(400);
+        for (String reason : List.of("", "   ", "x".repeat(501))) {
+            Reply reply = call("PATCH", path + "/reject", companyA, Map.of("reason", reason));
+            assertThat(reply.status()).isEqualTo(400);
+            assertThat(reply.body().get("errors").has("reason")).isTrue();
+        }
+        assertThat(call("GET", path, companyA, null).text("status")).isEqualTo("APPLIED");
+        assertThat(call("PATCH", path + "/reject", companyA, Map.of("reason", "x".repeat(500))).status()).isEqualTo(200);
+    }
+
+    @Test
+    void onlyTheCompanyAndTheTpoSeeTheReason() {
+        saveProfile("POST", 9.0, 2027);
+        long jobId = publishedJob(companyA);
+        long id = applyOk(student, jobId);
+
+        Reply rejected = call("PATCH", "/company/applications/" + id + "/reject", companyA,
+            Map.of("reason", "  Weak in secret-topic  "));
+
+        for (Reply reply : List.of(rejected,
+                call("GET", "/company/applications/" + id, companyA, null),
+                call("GET", "/tpo/applications/" + id, tpo, null))) {
+            assertThat(reply.text("rejectionReason")).isEqualTo("Weak in secret-topic");
+            assertThat(reply.text("rejectedByName")).isNotBlank();
+            assertThat(reply.text("rejectedAt")).isNotBlank();
+        }
+        assertThat(call("GET", "/company/applications/" + id, companyB, null).raw()).doesNotContain("secret-topic");
+
+        for (String page : List.of("/students/me/applications", "/students/me/applications/" + id, "/jobs/" + jobId,
+                "/students/me/dashboard", "/notifications")) {
+            Reply reply = call("GET", page, student, null);
+            assertThat(reply.status()).as(page).isEqualTo(200);
+            assertThat(reply.raw()).as(page).doesNotContain("secret-topic").doesNotContain("rejectionReason")
+                .doesNotContain("rejectedBy");
+        }
+        assertThat(jdbc.queryForList("SELECT title || message FROM notifications", String.class))
+            .noneMatch(text -> text.contains("secret-topic"));
     }
 
     // ---------- TPO and access by role ----------
@@ -261,7 +309,7 @@ class ApplicationApiTest extends ApiTestSupport {
             assertThat(call(rule[0], rule[1], null, null).status()).as(name + " anonymous").isEqualTo(401);
 
             tokens.forEach((role, token) -> {
-                int status = call(rule[0], rule[1], token, null).status();
+                int status = call(rule[0], rule[1], token, rule[1].endsWith("/reject") ? REASON : null).status();
                 if (role.equals(rule[2])) {
                     assertThat(status).as(name + " as " + role).isNotIn(401, 403, 405, 500);
                 } else {

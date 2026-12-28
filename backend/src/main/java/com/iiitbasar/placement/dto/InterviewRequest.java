@@ -20,6 +20,11 @@ public record InterviewRequest(
     @NotNull(message = "Interview date and time are required")
     LocalDateTime scheduledAt,
 
+    /** Left out: 60 for a new interview, and no change for an existing one. */
+    @Min(value = 15, message = "The duration must be between 15 and 480 minutes")
+    @Max(value = 480, message = "The duration must be between 15 and 480 minutes")
+    Integer durationMinutes,
+
     @NotNull(message = "Interview mode is required")
     InterviewMode mode,
 

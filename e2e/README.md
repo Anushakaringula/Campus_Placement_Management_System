@@ -12,7 +12,7 @@ server you already have running.
 - `accounts.test.mjs`: registration by email, login, sessions, route guards and the student profile
 - `placement.test.mjs`: companies, jobs, eligibility, profile verification, applying, selection, TPO tracking and dashboards
 - `drives.test.mjs`: placement drives
-- `interviews.test.mjs`: scheduling, joining, feedback privacy and automatic cancellation
+- `interviews.test.mjs`: scheduling, overlapping times, joining, feedback privacy, automatic cancellation and rejecting with a reason
 - `passwords.test.mjs`: password recovery. `mailbox.mjs` receives all emails, so nothing real is sent
 - `scheduling.test.mjs`: the drive calendar, booking requests, conflicts, rescheduling and older drives
 - `eligibility.test.mjs`: job rules, the breakdown, adding details to a verified profile, skills and older branch texts
@@ -20,7 +20,7 @@ server you already have running.
 - `notifications.test.mjs`: the bell, the history page, reading, links to records and an email
 - `resumes.test.mjs`: uploading, versions, the default, applying, and reading a resume as each role
 - `rounds.test.mjs`: planning and running recruitment rounds, bulk shortlisting, results and selection, cancelling and replacing a round, publishing, correcting a result, the student's timeline and the TPO's numbers
-- `offers.test.mjs`: releasing, accepting, declining, revoking and expiring offers, a page left open too long, and the TPO's totals and filters
+- `offers.test.mjs`: releasing, accepting, declining, revoking and expiring offers, the limit by vacancies, a page left open too long, and the TPO's totals and filters
 - `policies.test.mjs`: changing the placement policy, contradicting settings, dream jobs, the maximum of accepted offers, verification, batches and old pages. It puts the default policy back at the end
 - `analytics.test.mjs`: statistics, filters, a chart's tooltip and downloaded reports of both roles
 - `calendar.test.mjs`: the calendar of each role, its views, filters, links and a conflict

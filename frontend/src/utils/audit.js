@@ -36,6 +36,7 @@ const ACTIONS = {
     JOB_UPDATED: 'Job updated',
     JOB_PUBLISHED: 'Job published',
     JOB_CLOSED: 'Job closed',
+    JOB_VACANCIES_CHANGED: 'Vacancies changed',
     JOB_ROUNDS_REORDERED: 'Order of rounds changed',
   },
   SLOT: {
@@ -119,6 +120,7 @@ const FIELD_LABELS = {
   startAt: 'Start',
   endAt: 'End',
   scheduledAt: 'Date and time',
+  durationMinutes: 'Duration (minutes)',
   sizeBytes: 'File size',
   placementStartsAt: 'Student counts as placed from',
   placedStudents: 'Placed students can apply for',

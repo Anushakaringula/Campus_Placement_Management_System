@@ -131,7 +131,7 @@ test('two of them become candidates of a round', async () => {
   await company.login('importer@example.com')
   await company.isAt('/company/dashboard')
   await company.open('/company/jobs/new')
-  await company.fill({ title: 'Parser', description: 'Work', location: 'Pune', salary: '900000', applicationDeadline: '2099-01-31' })
+  await company.fill({ title: 'Parser', description: 'Work', location: 'Pune', salary: '900000', vacancies: '5', applicationDeadline: '2099-01-31' })
   await company.submit()
   await company.sees('Draft saved')
   await company.click('Publish')

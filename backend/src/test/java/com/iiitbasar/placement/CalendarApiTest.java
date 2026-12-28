@@ -190,24 +190,29 @@ class CalendarApiTest extends RoundTestSupport {
     }
 
     @Test
-    void overlappingInterviewsAreMarked() {
+    void overlappingEntriesAreMarked() {
         long first = shortlistedStudent();
         interview(companyA, first, offline("HR"));
         jobId = publishedJob(companyB);
         long second = apply(student);
         assertThat(call("PATCH", "/company/applications/" + second + "/shortlist", companyB, null).status()).isEqualTo(200);
-        Map<String, Object> request = online("Technical");
-        request.put("scheduledAt", TODAY.plusDays(3) + "T11:29");
-        long id = interview(companyB, second, request);
+        // Two interviews cannot overlap (InterviewOverlapApiTest), but a test of another company can.
+        long round = jdbc.queryForObject("""
+            INSERT INTO recruitment_rounds (job_id, sequence_number, type, name, mandatory, status, scheduled_at, opened_at)
+            VALUES (?, 1, 'APTITUDE', 'Aptitude', TRUE, 'OPEN', ?, now()) RETURNING id""",
+            Long.class, jobId, TODAY.plusDays(3).atTime(11, 29));
+        jdbc.update("INSERT INTO round_results (round_id, application_id, status, version) VALUES (?, ?, 'PENDING', 0)",
+            round, second);
 
         assertThat(events(STUDENT, student).toString())
-            .contains("Overlaps with Technical at Company B, 11:29 am").contains("Overlaps with HR at Company A, 10:30 am");
-        assertThat(events(TPO, tpo).toString()).contains("Overlaps with Technical at Company B (Test User), 11:29 am");
+            .contains("Overlaps with Aptitude at Company B, 11:29 am").contains("Overlaps with HR at Company A, 10:30 am");
         // A company must not learn where else a student is invited.
         assertThat(events(COMPANY, companyB).toString()).doesNotContain("Overlaps").doesNotContain("Company A");
 
-        request.put("scheduledAt", TODAY.plusDays(3) + "T11:30");
-        call("PUT", "/company/interviews/" + id, companyB, request);
+        // The calendar uses the real end of the interview.
+        jdbc.update("UPDATE interviews SET duration_minutes = 45");
+        assertThat(only("INTERVIEW", events(STUDENT, student)).get("endAt").asString())
+            .isEqualTo(TODAY.plusDays(3) + "T11:15:00");
         assertThat(events(STUDENT, student).toString()).doesNotContain("Overlaps");
 
         // The same room at the same time, for two students.

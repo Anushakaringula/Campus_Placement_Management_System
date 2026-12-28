@@ -38,7 +38,7 @@ public class Application {
     private LocalDateTime appliedAt;
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 30)
+    @Column(nullable = false, length = 30)
     private ApplicationStatus status;
 
     /**
@@ -52,6 +52,17 @@ public class Application {
     /** A link to a page elsewhere. The only kind of resume before uploads existed. */
     @Column(name = "resume_url", length = 255)
     private String resumeUrl;
+
+    /** Only for the company and the TPO. Empty for old rejections without a recorded reason. */
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "rejected_by")
+    private User rejectedBy;
+
+    @Column(name = "rejected_at")
+    private LocalDateTime rejectedAt;
 
     protected Application() {
     }
@@ -86,6 +97,33 @@ public class Application {
 
     public void setStatus(ApplicationStatus status) {
         this.status = status;
+    }
+
+    public void reject(String reason, User rejectedBy, LocalDateTime rejectedAt) {
+        this.status = ApplicationStatus.REJECTED;
+        this.rejectionReason = reason;
+        this.rejectedBy = rejectedBy;
+        this.rejectedAt = rejectedAt;
+    }
+
+    /** Takes back a rejection. The audit log keeps what it said. */
+    public void reopen() {
+        this.status = ApplicationStatus.SHORTLISTED;
+        this.rejectionReason = null;
+        this.rejectedBy = null;
+        this.rejectedAt = null;
+    }
+
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    public User getRejectedBy() {
+        return rejectedBy;
+    }
+
+    public LocalDateTime getRejectedAt() {
+        return rejectedAt;
     }
 
     public Resume getResume() {

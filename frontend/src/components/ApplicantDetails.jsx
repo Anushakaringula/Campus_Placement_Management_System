@@ -31,6 +31,17 @@ export default function ApplicantDetails({ applicant, resumePath, children }) {
         <Card title="Skills" description="Declared by the student, not verified.">
           <SkillList skills={applicant.skills} />
         </Card>
+        {applicant.status === 'REJECTED' && (
+          <Card title="Rejection" description="The student does not see this.">
+            <DetailList
+              items={[
+                ['Reason', applicant.rejectionReason ?? 'Not recorded'],
+                ['Rejected by', applicant.rejectedByName],
+                ['Rejected on', applicant.rejectedAt && formatTimestampDate(applicant.rejectedAt)],
+              ]}
+            />
+          </Card>
+        )}
         <Card title="Application">
           <DetailList
             items={[

@@ -127,7 +127,7 @@ abstract class RoundTestSupport extends ConcurrencyTestSupport {
     }
 
     Reply decide(long application, String action) {
-        return call("PATCH", "/company/applications/" + application + "/" + action, companyA, null);
+        return call("PATCH", "/company/applications/" + application + "/" + action, companyA, Map.of("reason", "Not a match"));
     }
 
     Reply withdraw(String token, long application) {

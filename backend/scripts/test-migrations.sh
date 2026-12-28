@@ -106,4 +106,53 @@ PY
   expect "$(refused env DB_URL="jdbc:postgresql://127.0.0.1:$PORT/restored" DB_USERNAME=placement_user DB_PASSWORD=unused \
     bash scripts/restore.sh "$DIR/backup.gpg" "$DIR/files2")" 'not empty'
 }
+echo "5. A database with data from before V3"
+MIGRATIONS="$DIR/app/src/main/resources/db/migration"
+mkdir "$DIR/later"; mv "$MIGRATIONS"/V[3-9]__*.sql "$DIR/later/"
+data() {
+  sql "$1" <<'SQL'
+INSERT INTO users (name, email, password, role) VALUES ('Rep', 'rep@example.com', 'x', 'COMPANY'),
+  ('One', 'one@example.com', 'x', 'STUDENT'), ('Two', 'two@example.com', 'x', 'STUDENT'), ('Three', 'three@example.com', 'x', 'STUDENT');
+INSERT INTO companies (user_id, company_name) VALUES (1, 'Company');
+INSERT INTO students (user_id, roll_number, branch, graduation_year) SELECT id, 'B00000' || id, 'CSE', 2027 FROM users WHERE role = 'STUDENT';
+INSERT INTO jobs (company_id, title, status) VALUES (1, 'First', 'PUBLISHED'), (1, 'Second', 'PUBLISHED');
+INSERT INTO applications (student_id, job_id, status) VALUES (1, 1, 'SHORTLISTED'), (1, 2, 'SHORTLISTED'), (2, 1, 'REJECTED'), (3, 1, 'REJECTED');
+INSERT INTO audit_logs (occurred_at, actor_id, actor_name, actor_role, action, resource_type, resource_id, resource_label, new_state) VALUES
+  ('2026-01-01', 1, 'Rep', 'COMPANY', 'APPLICATION_REJECTED', 'APPLICATION', 3, 'x', '{"status": "REJECTED"}'),
+  ('2026-02-01', 1, 'Rep', 'COMPANY', 'APPLICATION_REJECTED', 'APPLICATION', 3, 'x', '{"status": "REJECTED", "reason": "Failed the test"}');
+INSERT INTO interviews (application_id, round_name, scheduled_at, mode, venue, status) VALUES
+  (1, 'A', '2099-01-01 10:00', 'OFFLINE', 'Lab', 'SCHEDULED'), (2, 'B', '2099-01-01 10:30', 'OFFLINE', 'Lab', 'SCHEDULED'),
+  (1, 'C', '2099-01-01 10:30', 'OFFLINE', 'Lab', 'CANCELLED'), (1, 'D', '2099-01-01 11:30', 'OFFLINE', 'Lab', 'SCHEDULED');
+SQL
+}
+for name in overlapping invalid; do sql postgres -c "CREATE DATABASE $name"; use "$name"; db migrate <<<"$name" >/dev/null; data "$name"; done
+sql invalid -c "UPDATE jobs SET status = 'OPEN' WHERE id = 1"
+mv "$DIR/later/"*.sql "$MIGRATIONS/"
+version() { sql "$1" -c "SELECT max(version::int) FROM flyway_schema_history WHERE success"; }
+old_columns() { sql "$1" -c 'SELECT id, application_id, round_name, scheduled_at, mode, venue, status, round_id FROM interviews ORDER BY id' \
+  -c 'SELECT id, company_id, title, status FROM jobs ORDER BY id' -c 'SELECT id, student_id, job_id, status, applied_at FROM applications ORDER BY id'; }
+
+# A value that no enum knows stops V3. Nothing is corrected silently.
+use invalid; before="$(old_columns invalid)"
+refused db migrate <<<'invalid' >/dev/null
+[ "$(version invalid)" = 2 ] && [ "$(old_columns invalid)" = "$before" ] || { echo 'FAILED: V3 was not undone'; exit 1; }
+
+# Overlapping interviews stop V7 and are named. The migrations before it stay.
+use overlapping; before="$(old_columns overlapping)"
+expect "$(refused db migrate <<<'overlapping')" 'overlap: 1 and 2'
+[ "$(version overlapping)" = 6 ] && [ "$(old_columns overlapping)" = "$before" ] || { echo 'FAILED: V7 was not undone'; exit 1; }
+[ -z "$(sql overlapping -c "SELECT 1 FROM information_schema.columns WHERE table_name = 'interviews' AND column_name = 'student_id'")" ]
+
+# After somebody has decided, it goes on.
+sql overlapping -c "UPDATE interviews SET status = 'CANCELLED' WHERE id = 2"
+db migrate <<<'overlapping' >/dev/null
+expect "$(db check)" 'identical'
+[ "$(sql overlapping -c "SELECT string_agg(student_id || ':' || duration_minutes, ',' ORDER BY id) FROM interviews")" = '1:60,1:60,1:60,1:60' ]
+[ "$(sql overlapping -c 'SELECT rejection_reason, rejected_by, rejected_at FROM applications WHERE id = 3')" = 'Failed the test|1|2026-02-01 00:00:00' ]
+[ "$(sql overlapping -c 'SELECT count(*) FROM applications WHERE num_nonnulls(rejection_reason, rejected_by, rejected_at) > 0')" = 1 ]
+[ "$(sql overlapping -c 'SELECT count(vacancies) FROM jobs')" = 0 ]
+# The version of the backend before V3 does not know the new columns. It must still be able to write.
+sql overlapping -c "UPDATE applications SET status = 'REJECTED' WHERE id = 2" -c "INSERT INTO jobs (company_id, title, status) VALUES (1, 'Old', 'DRAFT')" \
+  -c "INSERT INTO interviews (application_id, round_name, scheduled_at, mode, venue, status) VALUES (1, 'E', '2099-01-01 13:00', 'OFFLINE', 'Lab', 'SCHEDULED')"
+
 echo "All migration tests passed"

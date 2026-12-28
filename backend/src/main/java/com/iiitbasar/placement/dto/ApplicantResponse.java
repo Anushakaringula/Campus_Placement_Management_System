@@ -39,6 +39,10 @@ public record ApplicantResponse(
     /** Shortlisted, and passed every mandatory round of the job, if it has any. */
     boolean readyToSelect,
     /** Of the newest offer. Null if there is none. */
-    OfferStatus offerStatus
+    OfferStatus offerStatus,
+    /** Why, by whom and when. Null if not rejected, or if it was not recorded at the time. */
+    String rejectionReason,
+    String rejectedByName,
+    LocalDateTime rejectedAt
 ) {
 }

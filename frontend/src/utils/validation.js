@@ -147,6 +147,11 @@ export function validateNewCompany(form) {
 }
 
 /** Only the title is needed for a draft. The backend checks the rest when publishing. */
+const vacanciesError = (value) =>
+  !/^\d{1,5}$/.test(value.trim()) || Number(value) < 1 || Number(value) > 10000 ? 'Enter a whole number from 1 to 10,000' : ''
+
+export const validateVacancies = ({ vacancies }) => withoutEmpty({ vacancies: vacanciesError(vacancies) })
+
 export function validateJob(form) {
   const { title, description, location, minimumCgpa, salary } = form
   const cgpa = minimumCgpa.trim()
@@ -158,6 +163,7 @@ export function validateJob(form) {
     location: tooLong(location, 150, 'Location'),
     salary:
       pay && !/^\d{1,8}(\.\d{1,2})?$/.test(pay) ? 'Enter rupees per year as a plain number, such as 850000' : '',
+    vacancies: form.vacancies.trim() ? vacanciesError(form.vacancies) : '',
     minimumCgpa:
       cgpa && (!/^\d{1,2}(\.\d{1,2})?$/.test(cgpa) || Number(cgpa) > 10)
         ? 'Enter a value from 0 to 10 with up to 2 decimals'
@@ -184,6 +190,9 @@ const reasonError = (reason, max, missing) => (reason.trim() ? tooLong(reason, m
 
 export const validateRejection = ({ reason }) =>
   withoutEmpty({ reason: reasonError(reason, 500, 'Tell the student what to correct') })
+
+export const validateApplicantRejection = ({ reason }) =>
+  withoutEmpty({ reason: reasonError(reason, 500, 'Enter a reason') })
 
 /** `driveDate` is unknown while a slot is being chosen. The backend then compares the dates. */
 function registrationDeadlineError(deadline, driveDate) {
@@ -277,10 +286,14 @@ function validatePlace({ mode, venue, meetingLink }, event) {
 }
 
 export function validateInterview(form) {
-  const { roundName, scheduledAt, mode } = form
+  const { roundName, scheduledAt, durationMinutes, mode } = form
   return withoutEmpty({
     roundName: roundName.trim() ? tooLong(roundName, 100, 'Round name') : 'Round name is required',
     scheduledAt: scheduledAt ? '' : 'Interview date and time are required',
+    durationMinutes:
+      !/^\d{1,3}$/.test(durationMinutes.trim()) || Number(durationMinutes) < 15 || Number(durationMinutes) > 480
+        ? 'Enter a whole number from 15 to 480'
+        : '',
     mode: mode ? '' : 'Choose a mode',
     ...validatePlace(form, 'interview'),
   })

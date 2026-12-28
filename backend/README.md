@@ -19,6 +19,11 @@ Flyway runs the files in `src/main/resources/db/migration/`, each exactly once a
 | --- | --- |
 | `V1__baseline.sql` | Everything up to the script 012 below, with the 9 branches and the default placement policy |
 | `V2__pending_registrations.sql` | Adds the empty table `pending_registrations`. No existing table changes |
+| `V3__check_constraints.sql` | The database refuses values that the Java enums and rules do not know. Changes no row, and stops if one is invalid |
+| `V4__job_indexes.sql` | Indexes for the jobs of a company and of a drive |
+| `V5__rejection_details.sql` | Reason, person and time of a rejection. Older ones are filled from the audit log where it knows them |
+| `V6__job_vacancies.sql` | Number of vacancies of a job. Empty for existing jobs |
+| `V7__interview_overlap.sql` | Duration of interviews, and no overlapping interviews of one student. Stops with their ids if there are some |
 
 | Command | What it does |
 | --- | --- |
@@ -30,7 +35,7 @@ Flyway runs the files in `src/main/resources/db/migration/`, each exactly once a
 - On your computer nothing runs when the backend starts (`FLYWAY_ENABLED=false`). If a table is missing, Hibernate stops the start and names it.
 - Online, the backend migrates before it answers requests.
 - A database that is not empty and that Flyway does not know is always refused, never assumed to be right.
-- **A new change** is a new file `V3__….sql`. Never edit one that has run.
+- **A new change** is a new file `V8__….sql`. Never edit one that has run.
 - `db/migrations/001` to `012` are the scripts that were run by hand before Flyway. They are kept as history and are part of V1.
 
 ## Create the first TPO account (local development)
@@ -114,6 +119,15 @@ its 16 characters without spaces. Your normal password does not work. School or 
 
 **Visitor addresses.** The limits count network addresses. Online, every request comes from the hosting platform, so `CLIENT_IP_HEADER` names the
 header with the real address (`CF-Connecting-IP` on Render). Set it only if visitors cannot reach the backend directly, because they could then invent it.
+
+## Health and request ids
+
+- `GET /api/health` says only that the application runs. Render uses it. It never asks the database, so a short outage does not restart a healthy application.
+- `GET /api/health/ready` also asks the database: 200 `UP` or 503 `DOWN`. It waits at most 3 seconds and keeps the answer for 30 seconds.
+  Look at it by hand. A monitor that calls it all the time keeps Neon awake and uses up the free hours.
+- Every request has an id: in the header `X-Request-Id`, in every log line it causes (also those of the emails sent in the background), and in the
+  body of an unexpected error, where the website shows it as "Reference". Search the log for it. `[-]` marks a scheduled task or the start.
+- An id sent by the caller is used only if it has 8 to 64 letters, digits or hyphens.
 
 ## Student verification
 
@@ -234,6 +248,9 @@ Statuses move only in these directions. `ApplicationStatus` defines them and not
 
 SELECTED, REJECTED and WITHDRAWN are final. Any other move returns 409.
 
+Rejecting needs a reason (`{"reason": "…"}`, up to 500 characters). The reason, the person and the time are saved with the application, also
+when a failed round caused it. Only the company and the TPO can read them. No response, notification or email to the student contains them.
+
 **Placed students.** By default, a student is placed once a company selects them, and every new application is refused with 422,
 inside or outside a drive. Nothing is saved for it. The TPO can change this rule, see "Placement policies".
 `EligibilityService` applies it. Applications sent before are not changed, so another company can still select the student.
@@ -252,6 +269,7 @@ interview, offer, user**. No transaction may lock them in another order, so two 
 | Apply | policy (shared), student (shared), job (shared), drive (shared), then inserts the application |
 | Create, edit or publish a job | job (exclusive, if it exists), drive (shared) |
 | Close a job | job (exclusive) |
+| Change the vacancies of a job | job (exclusive), its overdue offers by id (exclusive) |
 | Edit, start or complete a drive | drive (exclusive) |
 | Create or edit a slot | schedule, then the slot (exclusive, if it exists) |
 | Block or unblock a slot | slot (exclusive) |
@@ -263,9 +281,10 @@ interview, offer, user**. No transaction may lock them in another order, so two 
 | Change an application's status | application (exclusive), then its scheduled interviews if the new status is final. Selecting first locks the students by id (exclusive). Shortlisting and selecting lock the job (shared) before the application |
 | Plan recruitment rounds or save results | job (exclusive) |
 | Open, publish or cancel a round, or correct a result | job (exclusive), its applications by id (exclusive), then interviews |
-| Schedule an interview | job (shared), application (exclusive), then inserts the interview |
-| Reschedule, complete or cancel an interview | job (shared), application (exclusive), interview (exclusive) |
-| Release an offer | application (exclusive), its active offer (exclusive), then inserts the offer |
+| Schedule an interview | student (exclusive), job (shared), application (exclusive), then inserts the interview |
+| Reschedule an interview | student (exclusive), job (shared), application (exclusive), interview (exclusive) |
+| Complete or cancel an interview | job (shared), application (exclusive), interview (exclusive) |
+| Release an offer | job (exclusive), application (exclusive), overdue offers of the job by id (exclusive), the active offer of the application (exclusive), then inserts the offer |
 | Accept an offer | policy (shared), student (exclusive), offer (exclusive) |
 | Decline or revoke an offer | offer (exclusive) |
 | Expire overdue offers | the offers (exclusive), leaving out those in use |
@@ -285,6 +304,10 @@ fail, because the result is the application's status.
 - `scheduled_at` holds local time in India. Clients send and receive it without an offset, such as `2027-01-15T10:30`.
 - A new time must be in the future. An interview can be completed only once its scheduled time has been reached.
 - ONLINE needs a meeting link and has no venue. OFFLINE needs a venue and has no meeting link.
+- An interview takes 15 to 480 minutes, 60 if nothing is sent.
+- A student cannot have two scheduled interviews at the same time, also not at two companies. One may start when the other
+  ends. The student is locked while a time is chosen, and the exclusion constraint `no_overlapping_interviews` is the final
+  guard. The company only reads that the time is taken, not by whom.
 - An applicant cannot have the same round scheduled twice. Case and extra spaces are ignored. A round can be scheduled
   again after it was cancelled or completed.
 - When an application becomes SELECTED, REJECTED or WITHDRAWN, its scheduled interviews are cancelled in the same
@@ -322,6 +345,10 @@ A company releases an offer to a SELECTED applicant. The student accepts or decl
 - RELEASED goes to ACCEPTED, DECLINED, EXPIRED or REVOKED. All four are final.
 - The terms never change after the release. To correct one, the company revokes the offer and releases a new one.
 - An application has at most one released or accepted offer. The partial unique index `unique_active_offer` guarantees it.
+- A job has a number of vacancies. Offers that are RELEASED or ACCEPTED use a place. A declined, revoked or expired offer gives it back.
+  The job is locked while an offer is released, so two releases at the same moment cannot both take the last place.
+- Publishing needs the number. Jobs published before it existed have none, and get no new offers until the company sets it with
+  `PATCH /api/company/jobs/{id}/vacancies`. It can be changed at any time, but not below the places in use.
 - An offer is expired from its deadline on, because every read and answer compares it with the clock. A background task saves
   the state and tells both sides. It runs every 60 seconds (`OFFER_EXPIRY_POLL_MS`).
 - The application stays SELECTED. The statistics count selected students and students with an accepted offer separately.

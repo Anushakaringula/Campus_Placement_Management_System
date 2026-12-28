@@ -18,6 +18,7 @@ public enum AuditAction {
     JOB_UPDATED(AuditResource.JOB),
     JOB_PUBLISHED(AuditResource.JOB),
     JOB_CLOSED(AuditResource.JOB),
+    JOB_VACANCIES_CHANGED(AuditResource.JOB),
     JOB_ROUNDS_REORDERED(AuditResource.JOB),
 
     SLOT_CREATED(AuditResource.SLOT),

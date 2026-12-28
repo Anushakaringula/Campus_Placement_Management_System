@@ -68,6 +68,7 @@ test('a job has two shortlisted applicants', async () => {
     description: 'Build pipelines',
     location: 'Hyderabad',
     salary: '900000',
+    vacancies: '5',
     applicationDeadline: '2099-01-31',
   })
   await hooli.submit()
@@ -124,10 +125,17 @@ test('company schedules several rounds, but not the same one twice', async () =>
 
   await schedule('Nila Sen', { mode: 'Offline', roundName: 'technical  round 1', scheduledAt: '2099-01-16T10:30', venue: 'Lab 2' })
   await hooli.sees('is already scheduled for this applicant')
-  await hooli.fill({ roundName: 'HR Round' })
+  await hooli.fill({ roundName: 'HR Round', scheduledAt: '2099-01-15T11:00', durationMinutes: '10' })
+  await hooli.submit()
+  await hooli.sees('Enter a whole number from 15 to 480')
+  await hooli.fill({ durationMinutes: '45' })
+  await hooli.submit()
+  await hooli.sees('This student already has an interview at that time')
+  await hooli.fill({ scheduledAt: '2099-01-16T10:30' })
   await hooli.submit()
   await hooli.sees('Interview scheduled')
   await hooli.sees('Lab 2')
+  await hooli.sees('45 minutes')
   await schedule('Omar Ali', { mode: 'Offline', roundName: 'Omar Round', scheduledAt: '2099-02-20T15:00', venue: 'Lab 5' })
   await hooli.sees('Interview scheduled')
 })
@@ -265,6 +273,30 @@ test('selecting cancels the remaining rounds and keeps the completed one', async
   await nila.sees('No upcoming interviews')
   await nila.sees('Cancelled')
   await nila.sees('Completed')
+})
+
+test('a rejection needs a reason, which only the company and the TPO can read', async () => {
+  const REASON = 'Needs more practice with SQL'
+  execFileSync('psql', [
+    ...['-h', '127.0.0.1', '-p', process.env.E2E_DB_PORT, '-U', 'placement_user', '-d', 'campus_placement'],
+    ...['-v', 'ON_ERROR_STOP=1', '-c', `UPDATE applications SET status = 'APPLIED' WHERE id = ${Number(applications['Omar Ali'])}`],
+  ])
+  await hooli.open(`/company/applications/${applications['Omar Ali']}`)
+  await hooli.click('Reject Omar Ali')
+  await hooli.sees('The student does not see it')
+  await hooli.click('Reject applicant')
+  await hooli.sees('Enter a reason')
+  await hooli.fill({ reason: REASON })
+  await hooli.screenshot('reject-dialog')
+  await hooli.click('Reject applicant')
+  await hooli.sees('Applicant rejected')
+  await hooli.sees(REASON)
+  await hooli.sees('Rejected by')
+  await tpo.open(`/tpo/applications/${applications['Omar Ali']}`)
+  await tpo.sees(REASON)
+  await omar.open(`/student/applications/${applications['Omar Ali']}`)
+  await omar.sees('Rejected')
+  await omar.doesNotSee(REASON)
 })
 
 test('dashboards show interview counts', async () => {

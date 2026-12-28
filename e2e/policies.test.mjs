@@ -23,7 +23,7 @@ after(() => app.close())
 
 const publishJob = async (title, salary) => {
   await umbrella.open('/company/jobs/new')
-  await umbrella.fill({ title, description: 'Work', location: 'Pune', salary: String(salary), applicationDeadline: '2099-01-31' })
+  await umbrella.fill({ title, description: 'Work', location: 'Pune', salary: String(salary), vacancies: '5', applicationDeadline: '2099-01-31' })
   await umbrella.submit()
   await umbrella.sees('Draft saved')
   await umbrella.click('Publish')

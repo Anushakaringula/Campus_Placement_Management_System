@@ -14,6 +14,7 @@ import com.iiitbasar.placement.exception.InvalidFieldsException;
 import com.iiitbasar.placement.repository.ApplicationRepository;
 import com.iiitbasar.placement.repository.InterviewRepository;
 import com.iiitbasar.placement.repository.JobRepository;
+import com.iiitbasar.placement.repository.StudentRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,8 @@ import java.util.Optional;
 /**
  * Every change locks the application row first and the interview row second. Before them it takes a
  * shared lock on the job row, so its recruitment rounds cannot be opened or published in between.
+ * Scheduling and rescheduling lock the student before all of them, so two companies cannot
+ * choose overlapping times at the same moment.
  * Application status changes lock the same application row, so scheduling,
  * rescheduling, completing, cancelling, selecting, rejecting and withdrawing
  * all run one after the other for one application.
@@ -44,6 +47,7 @@ public class InterviewService {
     private final InterviewRepository interviewRepository;
     private final ApplicationRepository applicationRepository;
     private final JobRepository jobRepository;
+    private final StudentRepository studentRepository;
     private final RoundGate roundGate;
     private final AuditService auditService;
     private final PlacementNotifier notifier;
@@ -53,6 +57,7 @@ public class InterviewService {
             InterviewRepository interviewRepository,
             ApplicationRepository applicationRepository,
             JobRepository jobRepository,
+            StudentRepository studentRepository,
             RoundGate roundGate,
             AuditService auditService,
             PlacementNotifier notifier,
@@ -61,6 +66,7 @@ public class InterviewService {
         this.interviewRepository = interviewRepository;
         this.applicationRepository = applicationRepository;
         this.jobRepository = jobRepository;
+        this.studentRepository = studentRepository;
         this.roundGate = roundGate;
         this.auditService = auditService;
         this.notifier = notifier;
@@ -76,6 +82,8 @@ public class InterviewService {
             Long applicationId,
             InterviewRequest request) {
 
+        applicationRepository.findStudentIdByCompanyUser(applicationId, userId)
+                .ifPresent(studentRepository::findByIdForUpdate);
         shareJob(applicationRepository.findJobIdByCompanyUser(applicationId, userId));
 
         // Waits for a withdrawal or decision in progress, then sees the new status.
@@ -94,7 +102,7 @@ public class InterviewService {
 
         updateFields(interview, request);
 
-        interviewRepository.save(interview);
+        interviewRepository.saveAndFlush(interview);
 
         auditService.recordCreated(
             userId, AuditAction.INTERVIEW_SCHEDULED, interview.getId(), interview.auditLabel(),
@@ -110,6 +118,9 @@ public class InterviewService {
             Long userId,
             Long id,
             InterviewRequest request) {
+
+        applicationRepository.findStudentIdByInterviewAndCompanyUser(id, userId)
+                .ifPresent(studentRepository::findByIdForUpdate);
 
         Interview interview = lockOwned(userId, id);
 
@@ -127,6 +138,7 @@ public class InterviewService {
         LocalDateTime previousTime = interview.getScheduledAt();
 
         updateFields(interview, request);
+        interviewRepository.saveAndFlush(interview);
 
         boolean changed = auditService.recordChange(
             userId, AuditAction.INTERVIEW_RESCHEDULED, id, interview.auditLabel(),
@@ -301,14 +313,17 @@ public class InterviewService {
         // "  Technical   Round 1 " is stored as "Technical Round 1".
         String roundName = TextUtils.tidy(request.roundName());
         LocalDateTime scheduledAt = request.scheduledAt().truncatedTo(ChronoUnit.MINUTES);
+        int minutes = request.durationMinutes() == null ? interview.getDurationMinutes() : request.durationMinutes();
         String venue = TextUtils.trimToNull(request.venue());
         String meetingLink = TextUtils.trimToNull(request.meetingLink());
 
         requireValid(interview, scheduledAt, request.mode(), venue, meetingLink);
         requireUniqueRound(interview, roundName);
+        requireFreeTime(interview, scheduledAt, minutes);
 
         interview.setRoundName(roundName);
         interview.setScheduledAt(scheduledAt);
+        interview.setDurationMinutes(minutes);
         interview.setMode(request.mode());
         interview.setVenue(venue);
         interview.setMeetingLink(meetingLink);
@@ -360,12 +375,29 @@ public class InterviewService {
         }
     }
 
+    /** The other interview may belong to another company, so nothing about it is said. */
+    private void requireFreeTime(Interview interview, LocalDateTime start, int minutes) {
+
+        boolean taken = interviewRepository.existsOverlap(
+            interview.getApplication().getStudent().getId(), start, start.plusMinutes(minutes),
+            interview.getId() == null ? 0 : interview.getId()
+        );
+
+        if (taken) {
+            throw error(
+                HttpStatus.CONFLICT,
+                "This student already has an interview at that time. Choose another time"
+            );
+        }
+    }
+
     /** Anyone with the meeting link could join, so only the fact that it changed is recorded. */
     private static AuditState auditState(Interview interview) {
 
         return AuditState.of("status", interview.getStatus())
                 .with("roundName", interview.getRoundName())
                 .with("scheduledAt", interview.getScheduledAt())
+                .with("durationMinutes", interview.getDurationMinutes())
                 .with("mode", interview.getMode())
                 .with("venue", interview.getVenue())
                 .withHidden("meetingLink", interview.getMeetingLink());

@@ -29,7 +29,7 @@ abstract class OfferTestSupport extends ConcurrencyTestSupport {
     }
 
     Reply decide(String company, long id, String action) {
-        return call("PATCH", "/company/applications/" + id + "/" + action, company, null);
+        return call("PATCH", "/company/applications/" + id + "/" + action, company, Map.of("reason", "Not a match"));
     }
 
     long selected(String token) {

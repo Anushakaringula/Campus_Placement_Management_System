@@ -17,6 +17,7 @@ public record TpoInterviewResponse(
     String jobTitle,
     String roundName,
     LocalDateTime scheduledAt,
+    int durationMinutes,
     InterviewMode mode,
     InterviewStatus status
 ) {
@@ -34,6 +35,7 @@ public record TpoInterviewResponse(
             application.getJob().getTitle(),
             interview.getRoundName(),
             interview.getScheduledAt(),
+            interview.getDurationMinutes(),
             interview.getMode(),
             interview.getStatus()
         );

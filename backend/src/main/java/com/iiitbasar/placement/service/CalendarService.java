@@ -31,7 +31,7 @@ public class CalendarService {
     /** Enough for a month with the days around it. A longer range could return the whole database. */
     static final int MAXIMUM_DAYS = 62;
 
-    /** Interviews and rounds have no end in the database. This is only used to warn, never to refuse. */
+    /** Rounds have no end in the database. This is only used to warn, never to refuse. */
     static final Duration ASSUMED_LENGTH = Duration.ofHours(1);
 
     private static final Set<String> STILL_PLANNED = Set.of("SCHEDULED", "ONGOING", "OPEN");
@@ -78,7 +78,7 @@ public class CalendarService {
         return LocalDateTime.now(clock);
     }
 
-    // Conflicts. Slots and drives cannot overlap each other: the database refuses it.
+    // Conflicts. Slots, drives and the interviews of one student cannot overlap each other: the database refuses it.
 
     /**
      * Warns about two kinds of conflict among the entries that the viewer sees:

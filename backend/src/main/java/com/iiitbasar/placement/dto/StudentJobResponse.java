@@ -22,6 +22,7 @@ public record StudentJobResponse(
     List<BranchResponse> eligibleBranches,
     List<String> requiredSkills,
     BigDecimal salary,
+    Integer vacancies,
     LocalDate applicationDeadline,
     EligibilityResponse eligibility,
     Long applicationId,

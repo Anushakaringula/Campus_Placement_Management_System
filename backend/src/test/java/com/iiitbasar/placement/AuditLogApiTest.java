@@ -84,7 +84,7 @@ class AuditLogApiTest extends ConcurrencyTestSupport {
     }
 
     private Reply decide(long applicationId, String decision) {
-        return call("PATCH", "/company/applications/" + applicationId + "/" + decision, companyA, null);
+        return call("PATCH", "/company/applications/" + applicationId + "/" + decision, companyA, Map.of("reason", "Not a match"));
     }
 
 
@@ -258,6 +258,13 @@ class AuditLogApiTest extends ConcurrencyTestSupport {
     }
 
     @Test
+    void aRejectionIsRecordedWithItsReason() {
+        ok(decide(applied(), "reject"));
+        assertChange(AuditAction.APPLICATION_REJECTED, "COMPANY",
+            "{\"status\":\"APPLIED\"}", "{\"reason\":\"Not a match\",\"status\":\"REJECTED\"}");
+    }
+
+    @Test
     void withdrawingIsRecordedForTheStudent() {
         ok(call("PATCH", "/students/me/applications/" + applied() + "/withdraw", student, null));
         assertChange(AuditAction.APPLICATION_WITHDRAWN, "STUDENT",
@@ -274,7 +281,7 @@ class AuditLogApiTest extends ConcurrencyTestSupport {
         clearLog();
 
         assertThat(decide(application, "select").status()).isEqualTo(409);
-        assertThat(call("PATCH", "/company/applications/" + application + "/reject", companyB, null).status())
+        assertThat(call("PATCH", "/company/applications/" + application + "/reject", companyB, Map.of("reason", "Not a match")).status())
             .isEqualTo(404);
         assertThat(call("PATCH", "/company/jobs/" + job + "/publish", companyA, null).status()).isEqualTo(400);
         assertThat(createCompany("a@example.com", "Copy").status()).isEqualTo(409);
@@ -304,9 +311,11 @@ class AuditLogApiTest extends ConcurrencyTestSupport {
         jdbc.execute("ALTER TABLE audit_logs ADD CONSTRAINT refuse_all CHECK (false) NOT VALID");
         try {
             assertThat(decide(application, "shortlist").status()).isEqualTo(500);
+            assertThat(decide(application, "reject").status()).isEqualTo(500);
         } finally {
             jdbc.execute("ALTER TABLE audit_logs DROP CONSTRAINT refuse_all");
         }
+        assertThat(jdbc.queryForObject("SELECT count(rejection_reason) FROM applications", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT status FROM applications", String.class)).isEqualTo("APPLIED");
     }
 

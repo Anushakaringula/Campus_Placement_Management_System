@@ -2,6 +2,7 @@ package com.iiitbasar.placement.controller;
 
 import com.iiitbasar.placement.dto.JobRequest;
 import com.iiitbasar.placement.dto.JobResponse;
+import com.iiitbasar.placement.dto.VacanciesRequest;
 import com.iiitbasar.placement.service.JobService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -68,6 +69,16 @@ public class CompanyJobController {
             @PathVariable Long id) {
 
         return jobService.closeJob(userId(jwt), id);
+    }
+
+    /** Also for published and closed jobs, which cannot be edited otherwise. */
+    @PatchMapping("/{id}/vacancies")
+    public JobResponse changeVacancies(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long id,
+            @Valid @RequestBody VacanciesRequest request) {
+
+        return jobService.changeVacancies(userId(jwt), id, request.vacancies());
     }
 
     private Long userId(Jwt jwt) {

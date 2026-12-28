@@ -160,7 +160,7 @@ public class SecurityConfig {
                     "/api/auth/reset-password"
                 ).permitAll()
 
-                .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/health", "/api/health/ready").permitAll()
 
                 .requestMatchers(HttpMethod.GET, "/api/auth/me", "/api/branches").authenticated()
 

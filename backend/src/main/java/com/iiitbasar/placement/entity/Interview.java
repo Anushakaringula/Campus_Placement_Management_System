@@ -13,6 +13,9 @@ import java.time.LocalDateTime;
 @Table(name = "interviews")
 public class Interview {
 
+    /** For requests without a duration. */
+    public static final int DEFAULT_MINUTES = 60;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -34,6 +37,9 @@ public class Interview {
     @Column(name = "scheduled_at", nullable = false)
     private LocalDateTime scheduledAt;
 
+    @Column(name = "duration_minutes", nullable = false)
+    private int durationMinutes = DEFAULT_MINUTES;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private InterviewMode mode;
@@ -47,7 +53,7 @@ public class Interview {
     private String meetingLink;
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 30)
+    @Column(nullable = false, length = 30)
     private InterviewStatus status;
 
     /** Internal to the company. Only CompanyInterviewResponse may contain it. */
@@ -99,6 +105,14 @@ public class Interview {
 
     public void setScheduledAt(LocalDateTime scheduledAt) {
         this.scheduledAt = scheduledAt;
+    }
+
+    public int getDurationMinutes() {
+        return durationMinutes;
+    }
+
+    public void setDurationMinutes(int durationMinutes) {
+        this.durationMinutes = durationMinutes;
     }
 
     public InterviewMode getMode() {

@@ -56,7 +56,7 @@ test('two students apply, and one accepts an offer', async () => {
   await metrics.sees('Selection rate')
 
   await metrics.open('/company/jobs/new')
-  await metrics.fill({ title: 'Data Analyst', description: 'Work', location: 'Pune', salary: '900000', applicationDeadline: '2099-01-31' })
+  await metrics.fill({ title: 'Data Analyst', description: 'Work', location: 'Pune', salary: '900000', vacancies: '5', applicationDeadline: '2099-01-31' })
   await metrics.submit()
   await metrics.sees('Draft saved')
   await metrics.click('Publish')

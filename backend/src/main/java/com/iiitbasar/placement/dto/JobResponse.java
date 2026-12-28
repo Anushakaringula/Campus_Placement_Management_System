@@ -23,6 +23,10 @@ public record JobResponse(
     List<BranchResponse> eligibleBranches,
     List<String> requiredSkills,
     BigDecimal salary,
+    /** Null for a draft or an old job. No offer can be released without it. */
+    Integer vacancies,
+    /** Offers that are waiting or accepted. */
+    long placesUsed,
     LocalDate applicationDeadline,
     JobStatus status,
     boolean expired,

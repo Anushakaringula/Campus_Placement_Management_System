@@ -2,18 +2,21 @@ import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import toast from 'react-hot-toast'
 import { Pencil } from 'lucide-react'
-import { closeJob, getCompanyJob, publishJob } from '../../api/jobs'
+import { changeVacancies, closeJob, getCompanyJob, publishJob } from '../../api/jobs'
 import AsyncContent from '../../components/AsyncContent'
 import Button from '../../components/Button'
 import ConfirmDialog from '../../components/ConfirmDialog'
+import FormAction from '../../components/FormAction'
 import FormAlert from '../../components/FormAlert'
 import JobDetails from '../../components/JobDetails'
 import JobStatusBadge from '../../components/JobStatusBadge'
 import PageHeader from '../../components/PageHeader'
+import TextField from '../../components/TextField'
 import TextLink from '../../components/TextLink'
 import { buttonClass } from '../../components/buttonStyles'
 import { useFetch } from '../../hooks/useFetch'
 import { getErrorMessage, getFieldErrors } from '../../utils/errors'
+import { validateVacancies } from '../../utils/validation'
 
 const ACTIONS = {
   publish: {
@@ -84,6 +87,23 @@ export default function CompanyJobDetailsPage() {
                       </Link>
                       <Button onClick={() => setPending('publish')}>Publish</Button>
                     </>
+                  )}
+                  {job.status !== 'DRAFT' && (
+                    <FormAction
+                      label="Change vacancies"
+                      variant="secondary"
+                      title="Change the number of vacancies?"
+                      description={`Offers that are waiting or accepted use ${job.placesUsed} now.`}
+                      confirmLabel="Save vacancies"
+                      success="Vacancies saved"
+                      initialValues={{ vacancies: String(job.vacancies ?? '') }}
+                      validate={validateVacancies}
+                      run={({ vacancies }) => changeVacancies(job.id, vacancies)}
+                      onDone={request.setData}
+                      onFailed={request.reload}
+                    >
+                      {(field) => <TextField label="Vacancies" inputMode="numeric" {...field('vacancies')} />}
+                    </FormAction>
                   )}
                   {job.status === 'PUBLISHED' && (
                     <Button variant="secondary" onClick={() => setPending('close')}>

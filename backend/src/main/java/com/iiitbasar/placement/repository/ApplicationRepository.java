@@ -29,6 +29,7 @@ public interface ApplicationRepository
         join fetch a.student s
         join fetch s.user u
         left join fetch s.standardBranch
+        left join fetch a.rejectedBy
         """;
 
     String NEWEST_FIRST = " order by a.appliedAt desc, a.id desc";
@@ -112,6 +113,13 @@ public interface ApplicationRepository
         where i.id = :interviewId and i.application.job.company.user.id = :userId
         """)
     Optional<Long> findJobIdByInterviewAndCompanyUser(Long interviewId, Long userId);
+
+    /** To lock the student before the job. */
+    @Query("""
+        select i.application.student.id from Interview i
+        where i.id = :interviewId and i.application.job.company.user.id = :userId
+        """)
+    Optional<Long> findStudentIdByInterviewAndCompanyUser(Long interviewId, Long userId);
 
     @Query(COUNTS + " where a.job.company.user.id = :userId")
     ApplicationCounts countForCompanyUser(Long userId);

@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -207,7 +208,7 @@ abstract class ApiTestSupport {
     Map<String, Object> job(LocalDate deadline) {
         return new HashMap<>(Map.of(
             "title", "Software Engineer", "description", "Build things", "location", "Hyderabad",
-            "minimumCgpa", 8.0, "graduationYears", List.of(2027), "salary", 850000,
+            "minimumCgpa", 8.0, "graduationYears", List.of(2027), "salary", 850000, "vacancies", 50,
             "applicationDeadline", deadline.toString()));
     }
 
@@ -306,13 +307,24 @@ abstract class ApiTestSupport {
         return jdbc.queryForObject("SELECT status FROM drive_booking_requests WHERE id = ?", String.class, id);
     }
 
+    private final List<String> roundNames = new ArrayList<>();
+
+    /** 10:30 in three days for the first round name, an hour later for the next, because one student cannot have both at once. */
+    private synchronized String timeOf(String roundName) {
+        String name = roundName.trim().replaceAll("\\s+", " ").toLowerCase();
+        if (!roundNames.contains(name)) {
+            roundNames.add(name);
+        }
+        return TODAY.plusDays(3).atTime(10, 30).plusHours(roundNames.indexOf(name)).toString();
+    }
+
     Map<String, Object> online(String roundName) {
-        return new HashMap<>(Map.of("roundName", roundName, "scheduledAt", TODAY.plusDays(3) + "T10:30",
+        return new HashMap<>(Map.of("roundName", roundName, "scheduledAt", timeOf(roundName),
             "mode", "ONLINE", "meetingLink", " https://meet.example.com/abc "));
     }
 
     Map<String, Object> offline(String roundName) {
-        return new HashMap<>(Map.of("roundName", roundName, "scheduledAt", TODAY.plusDays(3) + "T10:30",
+        return new HashMap<>(Map.of("roundName", roundName, "scheduledAt", timeOf(roundName),
             "mode", "OFFLINE", "venue", "Room 12"));
     }
 

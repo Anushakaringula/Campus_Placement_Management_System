@@ -61,6 +61,7 @@ test('a company selects three students', async () => {
     description: 'Protect systems',
     location: 'Pune',
     salary: '1500000',
+    vacancies: '5',
     applicationDeadline: '2099-01-31',
   })
   await wayne.submit()
@@ -107,6 +108,7 @@ test('a company selects three students', async () => {
 test('company releases an offer with checked terms', async () => {
   await wayne.click('Release offer to Arun Accept')
   await wayne.sees('Annual compensation')
+  await wayne.sees('0 of 5 places used')
   // The job suggests the first values.
   assert.equal(await wayne.page.$eval('input[name=jobTitle]', (input) => input.value), 'Security Engineer')
   assert.equal(await wayne.page.$eval('input[name=annualCompensation]', (input) => Number(input.value)), 1500000)
@@ -136,6 +138,28 @@ test('company releases an offer with checked terms', async () => {
   const cutOff = await wayne.page.$eval('[aria-label="Applicants table"]', (table) => table.scrollWidth > table.clientWidth)
   assert.equal(cutOff, false, 'the table does not fit on a laptop screen')
   await wayne.screenshot('offer-applicants')
+})
+
+test('no more offers than vacancies', async () => {
+  const change = async (number) => {
+    await wayne.open(`/company/jobs/${jobId}`)
+    await wayne.click('Change vacancies')
+    await wayne.sees('use 1 now')
+    await wayne.fill({ vacancies: number })
+    await wayne.click('Save vacancies')
+  }
+  await change('0')
+  await wayne.sees('Enter a whole number from 1 to 10,000')
+  await wayne.screenshot('vacancies-dialog')
+  await change('1')
+  await wayne.sees('Vacancies saved')
+  await wayne.open(`/company/applications/${applications['Divya Decline']}/offers/new`)
+  await wayne.sees('All places of this job are used: 1 of 1')
+  await wayne.screenshot('vacancies-full')
+  await wayne.click('Open the job to change its vacancies')
+  await wayne.isAt(`/company/jobs/${jobId}`)
+  await change('5')
+  await wayne.sees('Vacancies saved')
 })
 
 test('student accepts an offer', async () => {
