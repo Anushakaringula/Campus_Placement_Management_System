@@ -18,6 +18,8 @@ Main rules:
 - Only a SELECTED applicant can get an offer.
 - An application has at most one active offer. "Active" means pending or accepted.
 - The terms never change after the release. To correct something, the company revokes the offer and releases a new one.
+- Active offers of a job never exceed its number of vacancies. A declined, expired or revoked offer gives its place back. A job
+  from before vacancies existed (migration V6) gets no new offers until the company sets the number on the job's page.
 - After a declined, expired or revoked offer, the company can release a new one. The old one stays as history.
 - An accepted offer is final for both sides.
 - The answer must arrive **before** the deadline. At the deadline itself the offer has expired.

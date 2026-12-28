@@ -65,7 +65,7 @@ public class PlacementDrive {
     private String venue;
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 30)
+    @Column(nullable = false, length = 30)
     private DriveStatus status;
 
     @Generated(event = EventType.INSERT)

@@ -154,11 +154,18 @@ class RoundChangesApiTest extends RoundTestSupport {
     void correctingAFailureReopensTheApplication() {
         finish(first, "FAILED", application);
         assertThat(applicationStatus(application)).isEqualTo("REJECTED");
+        Reply rejected = call("GET", "/company/applications/" + application, companyA, null);
+        assertThat(rejected.text("rejectionReason")).isNotBlank();
+        assertThat(rejected.text("rejectedByName")).isNotBlank();
+        assertThat(rejected.text("rejectedAt")).isNotBlank();
 
         Reply reply = correct(first, application, "PASSED");
 
         assertThat(reply.status()).as(reply.raw()).isEqualTo(200);
         assertThat(applicationStatus(application)).isEqualTo("SHORTLISTED");
+        assertThat(number("""
+            SELECT count(*) FROM applications
+            WHERE num_nonnulls(rejection_reason, rejected_by, rejected_at) > 0""")).isZero();
         JsonNode correction = reply.body().get(0).get("corrections").get(0);
         assertThat(correction.get("from").asString()).isEqualTo("FAILED");
         assertThat(correction.get("to").asString()).isEqualTo("PASSED");
@@ -258,6 +265,8 @@ class RoundChangesApiTest extends RoundTestSupport {
         finish(first, "PASSED", application);
         decide(application, "reject");
         assertThat(correct(first, application, "FAILED").status()).isEqualTo(200);
+        assertThat(call("GET", "/company/applications/" + application, companyA, null).text("rejectionReason"))
+            .as("the company's own reason stays").isEqualTo("Not a match");
         assertThat(correct(first, application, "PASSED").raw()).contains("ended for another reason");
         assertThat(applicationStatus(application)).isEqualTo("REJECTED");
     }

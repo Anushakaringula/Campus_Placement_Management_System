@@ -189,7 +189,8 @@ class InterviewApiTest extends ApiTestSupport {
             long hr = id(schedule(offline("HR Round")));
 
             String token = ending[0].equals("WITHDRAWN") ? student : companyA;
-            assertThat(call("PATCH", ending[1].formatted(applicationId), token, null).text("status")).isEqualTo(ending[0]);
+            assertThat(call("PATCH", ending[1].formatted(applicationId), token,
+                Map.of("reason", "Not a match")).text("status")).isEqualTo(ending[0]);
 
             assertThat(statusOf(tech)).as(ending[0]).isEqualTo("CANCELLED");
             assertThat(statusOf(hr)).as(ending[0]).isEqualTo("CANCELLED");
@@ -334,7 +335,7 @@ class InterviewApiTest extends ApiTestSupport {
         long cancelled = id(schedule(with(online("Extra"), "scheduledAt", TODAY.plusDays(1) + "T10:00")));
         call("PATCH", path(cancelled) + "/cancel", companyA, null);
         long forgotten = id(schedule(online("Forgotten")));
-        jdbc.update("UPDATE interviews SET scheduled_at = ? WHERE id = ?", TODAY.minusDays(1).atTime(23, 59), forgotten);
+        jdbc.update("UPDATE interviews SET scheduled_at = ? WHERE id = ?", TODAY.minusDays(1).atTime(22, 0), forgotten);
         long today = id(schedule(online("Today")));
 
         JsonNode mine = call("GET", "/students/me/dashboard", student, null).body();

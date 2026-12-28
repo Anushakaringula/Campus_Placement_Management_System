@@ -2,6 +2,7 @@ package com.iiitbasar.placement.controller;
 
 import com.iiitbasar.placement.dto.ApplicantResponse;
 import com.iiitbasar.placement.dto.ApplicantsRequest;
+import com.iiitbasar.placement.dto.RejectApplicationRequest;
 import com.iiitbasar.placement.service.ApplicationService;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -81,9 +82,10 @@ public class CompanyApplicationController {
     @PatchMapping("/applications/{id}/reject")
     public ApplicantResponse reject(
             @AuthenticationPrincipal Jwt jwt,
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @Valid @RequestBody RejectApplicationRequest request) {
 
-        return applicationService.reject(userId(jwt), id);
+        return applicationService.reject(userId(jwt), id, request.reason());
     }
 
     private Long userId(Jwt jwt) {

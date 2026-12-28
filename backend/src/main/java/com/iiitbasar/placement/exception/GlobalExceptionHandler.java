@@ -6,12 +6,14 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import com.iiitbasar.placement.dto.ValidationErrorResponse;
+import com.iiitbasar.placement.security.RequestId;
 import com.iiitbasar.placement.dto.ErrorResponse;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -158,6 +160,8 @@ public class GlobalExceptionHandler{
     /*
      * Services check for duplicates first. This covers two requests passing that
      * check at the same moment, where a unique constraint rejects the second.
+     * The last two should not happen, because the application checks the same rules first. The user
+     * gets a useful answer, and the log gets the details, because a check is missing somewhere.
      * Any other constraint failure is a server bug, not a conflict.
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -182,9 +186,38 @@ public class GlobalExceptionHandler{
 
         log.error("Unexpected database constraint failure", ex);
 
+        if (DatabaseErrors.isBrokenReference(ex)) {
+            return ResponseEntity
+                    .status(409)
+                    .body(new ErrorResponse(
+                        409, "A related record has changed. Reload the page and try again", RequestId.current()
+                    ));
+        }
+
+        if (DatabaseErrors.isRefusedValue(ex)) {
+            return ResponseEntity
+                    .badRequest()
+                    .body(new ErrorResponse(
+                        400, "One of the values is not allowed", RequestId.current()
+                    ));
+        }
+
         return ResponseEntity
                 .internalServerError()
-                .body(new ErrorResponse(500, "Something went wrong"));
+                .body(new ErrorResponse(500, "Something went wrong", RequestId.current()));
+    }
+
+    /** A deadlock, or a lock that was not free in time. PostgreSQL has undone the whole transaction. */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleLockFailure(PessimisticLockingFailureException ex) {
+
+        log.warn("A transaction was given up because of a lock", ex);
+
+        return ResponseEntity
+                .status(409)
+                .body(new ErrorResponse(
+                    409, "Somebody else changed this at the same moment. Try again", RequestId.current()
+                ));
     }
 
     /**
@@ -217,6 +250,6 @@ public class GlobalExceptionHandler{
 
         return ResponseEntity
                 .internalServerError()
-                .body(new ErrorResponse(500, "Something went wrong"));
+                .body(new ErrorResponse(500, "Something went wrong", RequestId.current()));
     }
 }

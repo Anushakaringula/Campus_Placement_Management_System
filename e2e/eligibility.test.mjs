@@ -33,6 +33,7 @@ const publish = async (title, fillRules) => {
     description: 'Build APIs',
     location: 'Hyderabad',
     salary: '900000',
+    vacancies: '5',
     applicationDeadline: '2099-01-31',
   })
   await fillRules()

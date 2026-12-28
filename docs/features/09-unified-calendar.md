@@ -33,10 +33,11 @@ Never in the calendar: meeting links, unpublished results and feedback. A studen
 
 | Warning | When |
 | --- | --- |
-| Overlaps with … | One student has two rounds, interviews or drives at the same time |
+| Overlaps with … | One student has two rounds, or a round, an interview or a drive, at the same time |
 | Same time and place as … | Two interviews with different students start in the same place at the same time |
 
-- Interviews and rounds have no end time in the database, so one hour is assumed. The calendar therefore only warns and never refuses.
+- An interview has a duration. A round has no end time in the database, so one hour is assumed, and the calendar only warns.
+- Two scheduled interviews of one student cannot overlap: since migration V7 the backend and the database refuse it.
 - Interviews of a company during its own drive are normal and give no warning.
 - A student and the TPO see a conflict between two companies. A company does not: that would tell it where else the student applied.
 - Slots and drives cannot overlap at all. An exclusion constraint of the database already prevents it.
@@ -95,5 +96,5 @@ Reading the original records means that a change is visible at once. The intervi
 ## 10. Known limitations
 
 - No export to Google Calendar, and no drag and drop.
-- The conflict check assumes one hour and looks only at the days shown.
+- The conflict check assumes one hour for a round and looks only at the days shown.
 - The page does not update by itself while it is open.

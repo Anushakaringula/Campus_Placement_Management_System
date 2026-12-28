@@ -117,7 +117,7 @@ class NotificationApiTest extends ConcurrencyTestSupport {
     }
 
     private Reply decide(long applicationId, String decision) {
-        return call("PATCH", "/company/applications/" + applicationId + "/" + decision, companyA, null);
+        return call("PATCH", "/company/applications/" + applicationId + "/" + decision, companyA, Map.of("reason", "Not a match"));
     }
 
     private long interview(long application, Map<String, Object> request) {
@@ -424,7 +424,7 @@ class NotificationApiTest extends ConcurrencyTestSupport {
 
         inTransaction(() -> {
             interviewService.schedule(userId("a@example.com"), application, new InterviewRequest(
-                "HR", TODAY.plusDays(3).atTime(10, 0), InterviewMode.OFFLINE, "Room 1", null));
+                "HR", TODAY.plusDays(3).atTime(10, 0), 60, InterviewMode.OFFLINE, "Room 1", null));
             get(threads.submit(emailSender::sendDue));
             assertThat(mail.sent).isEmpty();
         });

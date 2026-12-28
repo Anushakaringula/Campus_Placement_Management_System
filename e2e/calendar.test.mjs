@@ -53,7 +53,7 @@ test('a company and a student have entries in one month', async () => {
   await chrono.login('chrono@example.com')
   await chrono.isAt('/company/dashboard')
   await chrono.open('/company/jobs/new')
-  await chrono.fill({ title: 'Clock Maker', description: 'Work', location: 'Pune', salary: '900000', applicationDeadline: '2097-03-05' })
+  await chrono.fill({ title: 'Clock Maker', description: 'Work', location: 'Pune', salary: '900000', vacancies: '5', applicationDeadline: '2097-03-05' })
   await chrono.submit()
   await chrono.sees('Draft saved')
   await chrono.click('Publish')
@@ -77,10 +77,13 @@ test('a company and a student have entries in one month', async () => {
   await chrono.fill({ roundName: 'Gear talk', scheduledAt: '2097-03-12T10:00', venue: 'Tower' })
   await chrono.submit()
   await chrono.sees('Interview scheduled')
-  // The form allows two rounds close together. Here they overlap, and a third one was called off.
+  // Two interviews cannot overlap, but a recruitment round can. Another interview was called off.
   sql(`INSERT INTO interviews (application_id, round_name, scheduled_at, mode, venue, status) VALUES
-       (${applicationId}, 'Spring talk', '2097-03-12 10:30', 'OFFLINE', 'Lab 2', 'SCHEDULED'),
-       (${applicationId}, 'Dropped talk', '2097-03-13 10:30', 'OFFLINE', 'Lab 2', 'CANCELLED')`)
+       (${applicationId}, 'Dropped talk', '2097-03-13 10:30', 'OFFLINE', 'Lab 2', 'CANCELLED');
+       WITH round AS (
+         INSERT INTO recruitment_rounds (job_id, sequence_number, type, name, mandatory, status, scheduled_at, opened_at)
+         VALUES (${jobId}, 1, 'APTITUDE', 'Spring talk', TRUE, 'OPEN', '2097-03-12 10:30', now()) RETURNING id)
+       INSERT INTO round_results (round_id, application_id, status, version) SELECT id, ${applicationId}, 'PENDING', 0 FROM round`)
 })
 
 test('the student sees deadlines and interviews, a conflict, and reaches the application', async () => {
@@ -111,7 +114,7 @@ test('the student sees deadlines and interviews, a conflict, and reaches the app
   await entry.click()
   await cora.sees('Possible conflict')
   await cora.sees('Overlaps with Spring talk')
-  await cora.sees('10:00 am IST')
+  await cora.sees('10:00 am to 11:00 am IST')
   await cora.screenshot('calendar-details')
   await cora.click('Open the application')
   await cora.isAt(`/student/applications/${applicationId}`)

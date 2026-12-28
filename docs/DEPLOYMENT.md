@@ -23,8 +23,8 @@ cd backend
 pg_dump -h localhost -U placement_user -Fc -f ~/placement-before-flyway.dump campus_placement
 bash scripts/db.sh local check       # changes nothing, must say "identical to the migrations up to V1"
 bash scripts/db.sh local baseline    # adds only Flyway's own table and marks V1 as done
-bash scripts/db.sh local migrate     # creates the table pending_registrations
-bash scripts/db.sh local check       # must say "identical to the migrations up to V2"
+bash scripts/db.sh local migrate     # everything newer, such as the table pending_registrations
+bash scripts/db.sh local check       # must say "identical to the migrations up to V7"
 ```
 
 `baseline` compares the whole schema first and refuses a database that differs. `baseline` and `migrate` ask for the database's name.
@@ -47,7 +47,7 @@ Locally Flyway does not run when the backend starts (`FLYWAY_ENABLED` is `false`
 
    ```bash
    bash scripts/db.sh neon check     # changes nothing. Must show an encrypted connection and "empty"
-   bash scripts/db.sh neon migrate   # V1 and V2: all tables, 9 branches and the default placement policy
+   bash scripts/db.sh neon migrate   # V1 to V7: all tables, 9 branches and the default placement policy
    bash scripts/db.sh neon check     # must say that the migrations are valid
    ```
 
@@ -130,7 +130,7 @@ The website has only `VITE_API_BASE_URL`. It is public.
 
 ## Checklist after the deployment
 
-- [ ] `/api/health` answers, and `http://` leads to `https://`
+- [ ] `/api/health` and `/api/health/ready` answer `{"status":"UP"}`, and `http://` leads to `https://`
 - [ ] Log in as the placement office, then reload the page on an inner address such as `/tpo/students`
 - [ ] Register with a real address: the email arrives, the link opens the website, the login works
 - [ ] "Forgot password" works, and the old session ends
@@ -153,11 +153,13 @@ The website has only `VITE_API_BASE_URL`. It is public.
 
 ## Later versions
 
-1. A change of the database is a new file such as `V3__what_it_does.sql` in `backend/src/main/resources/db/migration/`.
+1. A change of the database is a new file such as `V8__what_it_does.sql` in `backend/src/main/resources/db/migration/`.
    Never edit a file that has run: Flyway notices it and the backend does not start.
 2. Test with `bash scripts/test-isolated.sh`, then run `bash scripts/db.sh local migrate`.
 3. Merge into `main` after GitHub Actions is green and start a backup. Then press **Manual Deploy** in Render. The backend runs the new migration
    before it answers requests. Vercel deploys the website by itself.
+   If the new website needs the new backend, the backend must be first: before merging, tell Vercel not to build (**Settings, Git, Ignored
+   Build Step**). Merge, deploy Render, check `/api/health/ready`, then allow builds again and **Redeploy** the newest commit in Vercel.
 4. If the new version fails, Render keeps the old one, and **Rollback** returns to an earlier one. A migration is not undone by that, so write
    migrations that the previous version can live with: add first, remove one version later.
 

@@ -76,6 +76,35 @@ class CompanyJobApiTest extends ApiTestSupport {
             "SELECT count(*) FROM users WHERE email = 'rollback@example.com'", Integer.class)).isZero();
     }
 
+    // ---------- Approval: only an account that the TPO created can recruit ----------
+
+    @Test
+    void registeringAsACompanyOnlyCreatesAStudentWhoCannotRecruit() {
+        assertThat(call("POST", "/auth/register", null, Map.of(
+            "name", "Fake Company", "email", "fake@example.com", "role", "COMPANY", "companyName", "Fake")).status())
+            .isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM companies", Integer.class)).isEqualTo(2);
+
+        assertThat(call("POST", "/tpo/companies", companyA, Map.of("role", "TPO")).status()).isEqualTo(403);
+        assertThat(call("POST", "/company/jobs", student, job(TODAY.plusDays(5))).status()).isEqualTo(403);
+    }
+
+    /** The role alone is not enough. Such a row can only come from SQL. */
+    @Test
+    void aCompanyLoginWithoutACompanyCannotRecruit() {
+        long job = publishedJob(companyA);
+        long slot = createSlot(TODAY.plusDays(20), "09:00", "12:00");
+        register("orphan@example.com");
+        jdbc.update("UPDATE users SET role = 'COMPANY' WHERE email = 'orphan@example.com'");
+        String orphan = login("orphan@example.com");
+
+        assertThat(call("POST", "/company/jobs", orphan, job(TODAY.plusDays(5))).status()).isEqualTo(404);
+        assertThat(call("PATCH", "/company/jobs/" + job + "/close", orphan, null).status()).isEqualTo(404);
+        assertThat(requestSlot(orphan, slot).status()).isEqualTo(404);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM jobs", Integer.class)).isEqualTo(1);
+        assertThat(slotStatus(slot)).isEqualTo("AVAILABLE");
+    }
+
     // ---------- Access by role ----------
 
     @Test
@@ -93,6 +122,7 @@ class CompanyJobApiTest extends ApiTestSupport {
             {"GET", "/company/jobs/1", "COMPANY"},
             {"PUT", "/company/jobs/1", "COMPANY"},
             {"PATCH", "/company/jobs/1/publish", "COMPANY"},
+            {"PATCH", "/company/jobs/1/vacancies", "COMPANY"},
             {"PATCH", "/company/jobs/1/close", "COMPANY"},
             {"GET", "/jobs", "STUDENT"},
             {"GET", "/jobs/1", "STUDENT"},
@@ -180,7 +210,7 @@ class CompanyJobApiTest extends ApiTestSupport {
 
         assertThat(reply.status()).isEqualTo(400);
         assertThat(reply.body().get("errors").propertyNames())
-            .containsExactlyInAnyOrder("description", "location", "salary", "applicationDeadline");
+            .containsExactlyInAnyOrder("description", "location", "salary", "vacancies", "applicationDeadline");
 
         long late = createJob(companyA, job(TODAY.minusDays(1)));
         assertThat(call("PATCH", "/company/jobs/" + late + "/publish", companyA, null).status()).isEqualTo(400);
@@ -199,6 +229,8 @@ class CompanyJobApiTest extends ApiTestSupport {
         assertThat(reply.status()).isEqualTo(400);
         assertThat(reply.body().get("errors").propertyNames())
             .containsExactlyInAnyOrder("title", "minimumCgpa", "graduationYears", "salary");
+        request.put("vacancies", 0);
+        assertThat(call("POST", "/company/jobs", companyA, request).body().get("errors").has("vacancies")).isTrue();
         request.put("salary", -1);
         assertThat(call("POST", "/company/jobs", companyA, request).status()).isEqualTo(400);
         request.put("applicationDeadline", "2027-02-31");

@@ -79,12 +79,15 @@ public class Job {
     @Column(precision = 10, scale = 2)
     private BigDecimal salary;
 
+    /** How many people the job is for. Null for a draft, and for a job from before this was asked. */
+    private Integer vacancies;
+
     /** Applications are accepted up to and including this date. */
     @Column(name = "application_deadline")
     private LocalDate applicationDeadline;
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 20)
+    @Column(nullable = false, length = 20)
     private JobStatus status;
 
     @Generated(event = EventType.INSERT)
@@ -211,6 +214,14 @@ public class Job {
 
     public void setSalary(BigDecimal salary) {
         this.salary = salary;
+    }
+
+    public Integer getVacancies() {
+        return vacancies;
+    }
+
+    public void setVacancies(Integer vacancies) {
+        this.vacancies = vacancies;
     }
 
     public LocalDate getApplicationDeadline() {

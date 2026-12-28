@@ -34,6 +34,7 @@ before(async () => {
     description: 'Build APIs',
     location: 'Hyderabad',
     salary: '900000',
+    vacancies: '5',
     applicationDeadline: '2099-01-31',
   })
   await company.submit()
@@ -66,7 +67,7 @@ test('filters and sorting combine, and the action list follows the record type',
   await tpo.sees('3 of 3 shown')
   assert.match((await rows())[0], /Job created/)
   const options = await tpo.page.$$eval('select[aria-label="Filter by action"] option', (all) => all.map((o) => o.value))
-  assert.deepEqual(options, ['', 'JOB_CREATED', 'JOB_UPDATED', 'JOB_PUBLISHED', 'JOB_CLOSED', 'JOB_ROUNDS_REORDERED'])
+  assert.deepEqual(options, ['', 'JOB_CREATED', 'JOB_UPDATED', 'JOB_PUBLISHED', 'JOB_CLOSED', 'JOB_VACANCIES_CHANGED', 'JOB_ROUNDS_REORDERED'])
 
   await tpo.filter('Filter by action', 'JOB_UPDATED')
   await tpo.sees('1 of 1 shown')

@@ -6,6 +6,7 @@ import com.iiitbasar.placement.dto.OfferResponse;
 import com.iiitbasar.placement.dto.OfferSummary;
 import com.iiitbasar.placement.dto.PageResponse;
 import com.iiitbasar.placement.entity.Application;
+import com.iiitbasar.placement.entity.Job;
 import com.iiitbasar.placement.entity.Offer;
 import com.iiitbasar.placement.entity.PlacementPolicy;
 import com.iiitbasar.placement.enums.ApplicationStatus;
@@ -13,6 +14,7 @@ import com.iiitbasar.placement.enums.AuditAction;
 import com.iiitbasar.placement.enums.OfferStatus;
 import com.iiitbasar.placement.exception.InvalidFieldsException;
 import com.iiitbasar.placement.repository.ApplicationRepository;
+import com.iiitbasar.placement.repository.JobRepository;
 import com.iiitbasar.placement.repository.OfferRepository;
 import com.iiitbasar.placement.repository.StudentRepository;
 import jakarta.persistence.criteria.JoinType;
@@ -50,6 +52,7 @@ public class OfferService {
 
     private final OfferRepository offerRepository;
     private final ApplicationRepository applicationRepository;
+    private final JobRepository jobRepository;
     private final StudentRepository studentRepository;
     private final PolicyGate policyGate;
     private final AuditService auditService;
@@ -59,6 +62,7 @@ public class OfferService {
     public OfferService(
             OfferRepository offerRepository,
             ApplicationRepository applicationRepository,
+            JobRepository jobRepository,
             StudentRepository studentRepository,
             PolicyGate policyGate,
             AuditService auditService,
@@ -67,6 +71,7 @@ public class OfferService {
 
         this.offerRepository = offerRepository;
         this.applicationRepository = applicationRepository;
+        this.jobRepository = jobRepository;
         this.studentRepository = studentRepository;
         this.policyGate = policyGate;
         this.auditService = auditService;
@@ -100,12 +105,10 @@ public class OfferService {
     @Transactional
     public OfferResponse release(Long userId, Long applicationId, OfferRequest request) {
 
-        LocalDateTime now = now();
-        LocalDateTime deadline = request.acceptanceDeadline().truncatedTo(ChronoUnit.MINUTES);
-
-        requireValidDates(request, deadline, now);
-
-        // Two releases for the same applicant run one after the other.
+        // Releases for the same job run one after the other, so two of them cannot take the same last place.
+        Job job = applicationRepository.findJobIdByCompanyUser(applicationId, userId)
+                .flatMap(jobId -> jobRepository.findOwnedForUpdate(jobId, userId))
+                .orElseThrow(OfferService::applicationNotFound);
         Application application = applicationRepository.lockByCompanyUser(applicationId, userId)
                 .orElseThrow(OfferService::applicationNotFound);
 
@@ -113,20 +116,22 @@ public class OfferService {
             throw conflict("Only a selected applicant can get an offer");
         }
 
+        // Read after the locks, because waiting for them can take a moment.
+        LocalDateTime now = now();
+        LocalDateTime deadline = request.acceptanceDeadline().truncatedTo(ChronoUnit.MINUTES);
+        requireValidDates(request, deadline, now);
+
+        // Those that the background task has not come to yet. They give back their places. Written
+        // before the new offer, because the database allows only one active offer per application.
+        offerRepository.lockOverdueOfJob(job.getId(), now).forEach(this::expire);
+        offerRepository.flush();
+
         offerRepository.lockActive(applicationId).ifPresent(active -> {
-            switch (active.statusAt(now)) {
-                case ACCEPTED -> throw conflict("This student has already accepted your offer");
-                case RELEASED -> throw conflict(
-                    "This applicant already has an offer that is waiting for an answer. Revoke it first"
-                );
-                // The background task has not come to it yet.
-                default -> {
-                    expire(active);
-                    // Written before the new offer, because the database allows only one active offer.
-                    offerRepository.flush();
-                }
-            }
+            throw conflict(active.getStatus() == OfferStatus.ACCEPTED
+                ? "This student has already accepted your offer"
+                : "This applicant already has an offer that is waiting for an answer. Revoke it first");
         });
+        requireFreePlace(job, now);
 
         Offer offer = offerRepository.saveAndFlush(new Offer(
             application,
@@ -310,6 +315,23 @@ public class OfferService {
 
 
     // Rules
+
+    /** The job is locked, and only a release can add an offer. A place that is given back at this moment may still count. */
+    private void requireFreePlace(Job job, LocalDateTime now) {
+
+        if (job.getVacancies() == null) {
+            throw conflict("Set the number of vacancies of this job before you release an offer");
+        }
+
+        long used = offerRepository.countUsedPlaces(job.getId(), now);
+
+        if (used >= job.getVacancies()) {
+            throw conflict(
+                "All places of this job are used: " + used + " of " + job.getVacancies()
+                    + ". Change the number of vacancies, or wait until an offer is declined, revoked or expired"
+            );
+        }
+    }
 
     /** The offer is locked, so its status cannot change between this check and the commit. */
     private OfferResponse close(

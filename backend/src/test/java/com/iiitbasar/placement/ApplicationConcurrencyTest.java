@@ -265,7 +265,8 @@ class ApplicationConcurrencyTest extends ConcurrencyTestSupport {
         for (int round = 0; round < 10; round++) {
             jdbc.update("UPDATE applications SET status = 'SHORTLISTED' WHERE id = ?", id);
 
-            List<Integer> statuses = race(3, i -> () -> call("PATCH", requests[i][0], requests[i][1], null).status());
+            List<Integer> statuses = race(3, i -> () -> call("PATCH", requests[i][0], requests[i][1],
+                Map.of("reason", "Not a match")).status());
 
             assertThat(statuses).containsOnlyOnce(200);
             assertThat(statuses.stream().filter(status -> status == 409)).hasSize(2);

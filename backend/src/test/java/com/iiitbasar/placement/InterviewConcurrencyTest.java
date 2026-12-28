@@ -154,7 +154,7 @@ class InterviewConcurrencyTest extends ConcurrencyTestSupport {
     // ---------- Helpers ----------
 
     private InterviewRequest request(String roundName) {
-        return new InterviewRequest(roundName, TODAY.plusDays(3).atTime(10, 30), InterviewMode.OFFLINE, "Room 12", null);
+        return new InterviewRequest(roundName, TODAY.plusDays(3).atTime(10, 30), 60, InterviewMode.OFFLINE, "Room 12", null);
     }
 
     private long startedInterview() {

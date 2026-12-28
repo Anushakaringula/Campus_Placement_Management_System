@@ -14,6 +14,7 @@ export default function JobDetails({ job, drivesPath }) {
           items={[
             ['Location', job.location],
             ['Annual salary', formatSalary(job.salary)],
+            ['Vacancies', job.vacancies],
             ['Application deadline', formatDate(job.applicationDeadline)],
           ]}
         />

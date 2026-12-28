@@ -78,7 +78,7 @@ public class CalendarRepository {
 
     private static String interviews(String studentName, String where) {
         return part(CalendarEventType.INTERVIEW, "i.id", "i.round_name", "j.title", "c.company_name", studentName, "i.status",
-            "i.scheduled_at", "NULL", "FALSE", "i.mode", "i.venue", "j.id", "a.id", "s.id",
+            "i.scheduled_at", "i.scheduled_at + i.duration_minutes * interval '1 minute'", "FALSE", "i.mode", "i.venue", "j.id", "a.id", "s.id",
             "lower(COALESCE(i.venue, i.meeting_link))",
             "interviews i JOIN applications a ON a.id = i.application_id JOIN students s ON s.id = a.student_id "
                 + "JOIN users u ON u.id = s.user_id JOIN jobs j ON j.id = a.job_id JOIN companies c ON c.id = j.company_id "

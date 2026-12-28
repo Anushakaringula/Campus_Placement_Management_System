@@ -13,6 +13,7 @@ const toFormValues = (job) => ({
   description: job?.description ?? '',
   location: job?.location ?? '',
   salary: String(job?.salary ?? ''),
+  vacancies: String(job?.vacancies ?? ''),
   minimumCgpa: String(job?.minimumCgpa ?? ''),
   minimumTenthPercentage: String(job?.minimumTenthPercentage ?? ''),
   minimumPreDegreePercentage: String(job?.minimumPreDegreePercentage ?? ''),
@@ -50,6 +51,12 @@ export default function JobForm({ job, onSave, cancelTo }) {
           inputMode="decimal"
           hint="Rupees per year, such as 850000. Needed to publish."
           {...field('salary')}
+        />
+        <TextField
+          label="Vacancies"
+          inputMode="numeric"
+          hint="How many people you want to hire. Needed to publish."
+          {...field('vacancies')}
         />
         <TextField
           label="Application deadline"

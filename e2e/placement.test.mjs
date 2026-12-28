@@ -59,6 +59,7 @@ const publishJob = async (company, title) => {
     description: 'Build APIs with Spring Boot',
     location: 'Hyderabad',
     salary: '850000',
+    vacancies: '5',
     minimumCgpa: '8',
     applicationDeadline: '2099-01-31',
   })

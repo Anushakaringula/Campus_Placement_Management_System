@@ -11,6 +11,7 @@ import com.iiitbasar.placement.entity.Job;
 import com.iiitbasar.placement.entity.PlacementPolicy;
 import com.iiitbasar.placement.entity.Resume;
 import com.iiitbasar.placement.entity.Student;
+import com.iiitbasar.placement.entity.User;
 import com.iiitbasar.placement.enums.ApplicationStatus;
 import com.iiitbasar.placement.enums.AuditAction;
 import com.iiitbasar.placement.enums.InterviewStatus;
@@ -25,6 +26,7 @@ import com.iiitbasar.placement.repository.OfferRepository;
 import com.iiitbasar.placement.repository.PlacementDriveRepository;
 import com.iiitbasar.placement.repository.ResumeRepository;
 import com.iiitbasar.placement.repository.StudentRepository;
+import com.iiitbasar.placement.repository.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -75,6 +77,7 @@ public class ApplicationService {
     private final StudentRepository studentRepository;
     private final ResumeRepository resumeRepository;
     private final OfferRepository offerRepository;
+    private final UserRepository userRepository;
     private final EligibilityService eligibilityService;
     private final PolicyGate policyGate;
     private final RoundGate roundGate;
@@ -90,6 +93,7 @@ public class ApplicationService {
             StudentRepository studentRepository,
             ResumeRepository resumeRepository,
             OfferRepository offerRepository,
+            UserRepository userRepository,
             EligibilityService eligibilityService,
             PolicyGate policyGate,
             RoundGate roundGate,
@@ -104,6 +108,7 @@ public class ApplicationService {
         this.studentRepository = studentRepository;
         this.resumeRepository = resumeRepository;
         this.offerRepository = offerRepository;
+        this.userRepository = userRepository;
         this.eligibilityService = eligibilityService;
         this.policyGate = policyGate;
         this.roundGate = roundGate;
@@ -359,11 +364,12 @@ public class ApplicationService {
     }
 
     @Transactional
-    public ApplicantResponse reject(Long userId, Long id) {
+    public ApplicantResponse reject(Long userId, Long id, String reason) {
 
         Application application = orNotFound(applicationRepository.lockByCompanyUser(id, userId));
 
-        changeStatus(userId, application, ApplicationStatus.REJECTED);
+        saveRejection(userId, application, reason.trim());
+        afterChange(userId, application);
 
         return toApplicantResponse(application);
     }
@@ -376,16 +382,7 @@ public class ApplicationService {
     public void rejectAfterRound(Long userId, List<Application> applications, String reason) {
 
         for (Application application : applications) {
-
-            ApplicationStatus current = application.getStatus();
-            requireMove(application, ApplicationStatus.REJECTED);
-            application.setStatus(ApplicationStatus.REJECTED);
-
-            auditService.recordChange(
-                userId, AuditAction.APPLICATION_REJECTED, application.getId(), auditLabel(application),
-                AuditState.of("status", current),
-                AuditState.of("status", ApplicationStatus.REJECTED).with("reason", reason)
-            );
+            saveRejection(userId, application, reason);
         }
 
         cancelInterviewsAfterRound(userId, applications, reason);
@@ -402,7 +399,7 @@ public class ApplicationService {
             throw new IllegalStateException("Application " + application.getId() + " is not rejected");
         }
 
-        application.setStatus(ApplicationStatus.SHORTLISTED);
+        application.reopen();
 
         auditService.recordChange(
             userId, AuditAction.APPLICATION_REOPENED, application.getId(), auditLabel(application),
@@ -505,6 +502,28 @@ public class ApplicationService {
         auditService.recordStatus(
             userId, auditAction(next), application.getId(), auditLabel(application), current, next
         );
+        afterChange(userId, application);
+    }
+
+    /** Saves the reason with the application and in the audit log. The row must be locked. */
+    private void saveRejection(Long userId, Application application, String reason) {
+
+        ApplicationStatus current = application.getStatus();
+
+        requireMove(application, ApplicationStatus.REJECTED);
+        application.reject(reason, userRepository.getReferenceById(userId), LocalDateTime.now(clock));
+
+        auditService.recordChange(
+            userId, AuditAction.APPLICATION_REJECTED, application.getId(), auditLabel(application),
+            AuditState.of("status", current),
+            AuditState.of("status", ApplicationStatus.REJECTED).with("reason", reason)
+        );
+    }
+
+    /** Tells the other side, and cancels the interviews of an application that has ended. */
+    private void afterChange(Long userId, Application application) {
+
+        ApplicationStatus next = application.getStatus();
         notifier.applicationChanged(application);
 
         // Scheduling an interview locks the same application row, so none can be added in between.
@@ -647,6 +666,9 @@ public class ApplicationService {
 
         Job job = application.getJob();
         Student student = application.getStudent();
+        // The previous version of the backend can reopen an application without clearing the details.
+        boolean rejected = application.getStatus() == ApplicationStatus.REJECTED;
+        User rejectedBy = rejected ? application.getRejectedBy() : null;
 
         return new ApplicantResponse(
             application.getId(),
@@ -672,7 +694,10 @@ public class ApplicationService {
             application.getAppliedAt(),
             application.getStatus(),
             readyToSelect,
-            offerStatus
+            offerStatus,
+            rejected ? application.getRejectionReason() : null,
+            rejectedBy == null ? null : rejectedBy.getName(),
+            rejected ? application.getRejectedAt() : null
         );
     }
 }

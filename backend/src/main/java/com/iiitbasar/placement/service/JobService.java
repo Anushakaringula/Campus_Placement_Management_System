@@ -2,6 +2,7 @@ package com.iiitbasar.placement.service;
 
 import com.iiitbasar.placement.dto.BranchResponse;
 import com.iiitbasar.placement.dto.DriveResponse;
+import com.iiitbasar.placement.dto.JobPlaces;
 import com.iiitbasar.placement.dto.JobRequest;
 import com.iiitbasar.placement.dto.JobResponse;
 import com.iiitbasar.placement.dto.PlacementStanding;
@@ -17,6 +18,7 @@ import com.iiitbasar.placement.enums.JobStatus;
 import com.iiitbasar.placement.exception.InvalidFieldsException;
 import com.iiitbasar.placement.repository.ApplicationRepository;
 import com.iiitbasar.placement.repository.JobRepository;
+import com.iiitbasar.placement.repository.OfferRepository;
 import com.iiitbasar.placement.repository.PlacementDriveRepository;
 import com.iiitbasar.placement.repository.StudentRepository;
 import org.springframework.http.HttpStatus;
@@ -24,6 +26,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,35 +43,41 @@ public class JobService {
     private final PlacementDriveRepository driveRepository;
     private final StudentRepository studentRepository;
     private final ApplicationRepository applicationRepository;
+    private final OfferRepository offerRepository;
     private final CompanyService companyService;
     private final BranchService branchService;
     private final EligibilityService eligibilityService;
     private final PolicyGate policyGate;
     private final AuditService auditService;
     private final PlacementNotifier notifier;
+    private final Clock clock;
 
     public JobService(
             JobRepository jobRepository,
             PlacementDriveRepository driveRepository,
             StudentRepository studentRepository,
             ApplicationRepository applicationRepository,
+            OfferRepository offerRepository,
             CompanyService companyService,
             BranchService branchService,
             EligibilityService eligibilityService,
             PolicyGate policyGate,
             AuditService auditService,
-            PlacementNotifier notifier) {
+            PlacementNotifier notifier,
+            Clock clock) {
 
         this.jobRepository = jobRepository;
         this.driveRepository = driveRepository;
         this.studentRepository = studentRepository;
         this.applicationRepository = applicationRepository;
+        this.offerRepository = offerRepository;
         this.companyService = companyService;
         this.branchService = branchService;
         this.eligibilityService = eligibilityService;
         this.policyGate = policyGate;
         this.auditService = auditService;
         this.notifier = notifier;
+        this.clock = clock;
     }
 
 
@@ -95,10 +105,7 @@ public class JobService {
     @Transactional(readOnly = true)
     public List<JobResponse> getCompanyJobs(Long userId) {
 
-        return jobRepository.findAllOwnedBy(userId)
-                .stream()
-                .map(this::toJobResponse)
-                .toList();
+        return toJobResponses(jobRepository.findAllOwnedBy(userId));
     }
 
     @Transactional(readOnly = true)
@@ -160,6 +167,35 @@ public class JobService {
         auditService.recordStatus(
             userId, AuditAction.JOB_CLOSED, jobId, auditLabel(job),
             JobStatus.PUBLISHED, JobStatus.CLOSED
+        );
+
+        return toJobResponse(job);
+    }
+
+    /** The number may not go below the places that offers already use. */
+    @Transactional
+    public JobResponse changeVacancies(Long userId, Long jobId, int vacancies) {
+
+        // OfferService.release() takes the same lock, so no offer can be added in between.
+        Job job = orNotFound(jobRepository.findOwnedForUpdate(jobId, userId));
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        offerRepository.lockOverdueOfJob(jobId, now);
+        long used = offerRepository.countUsedPlaces(jobId, now);
+
+        if (vacancies < used) {
+            throw new InvalidFieldsException("Validation failed", Map.of(
+                "vacancies", "Offers already use " + used + (used == 1 ? " place" : " places")
+                    + ". Enter at least " + used
+            ));
+        }
+
+        AuditState before = AuditState.of("vacancies", job.getVacancies());
+        job.setVacancies(vacancies);
+
+        auditService.recordChange(
+            userId, AuditAction.JOB_VACANCIES_CHANGED, jobId, auditLabel(job),
+            before, AuditState.of("vacancies", vacancies)
         );
 
         return toJobResponse(job);
@@ -233,20 +269,14 @@ public class JobService {
     @Transactional(readOnly = true)
     public List<JobResponse> getAllJobs() {
 
-        return jobRepository.findAllWithCompany()
-                .stream()
-                .map(this::toJobResponse)
-                .toList();
+        return toJobResponses(jobRepository.findAllWithCompany());
     }
 
     /** Also used for the owning company. PlacementDriveService checks access first. */
     @Transactional(readOnly = true)
     public List<JobResponse> getDriveJobs(Long driveId) {
 
-        return jobRepository.findAllInDrive(driveId)
-                .stream()
-                .map(this::toJobResponse)
-                .toList();
+        return toJobResponses(jobRepository.findAllInDrive(driveId));
     }
 
 
@@ -286,6 +316,10 @@ public class JobService {
             errors.put("salary", "Add the annual salary");
         }
 
+        if (job.getVacancies() == null) {
+            errors.put("vacancies", "Add the number of vacancies");
+        }
+
         if (job.getApplicationDeadline() == null) {
             errors.put("applicationDeadline", "Add an application deadline");
 
@@ -320,6 +354,7 @@ public class JobService {
         );
         job.setRequiredSkills(TextUtils.tidySkills(orEmpty(request.requiredSkills())));
         job.setSalary(request.salary());
+        job.setVacancies(request.vacancies());
         job.setApplicationDeadline(request.applicationDeadline());
         job.setDrive(findDrive(job, request.driveId()));
     }
@@ -370,6 +405,7 @@ public class JobService {
                 .with("description", job.getDescription())
                 .with("location", job.getLocation())
                 .with("salary", job.getSalary())
+                .with("vacancies", job.getVacancies())
                 .with("applicationDeadline", job.getApplicationDeadline())
                 .with("minimumCgpa", job.getMinimumCgpa())
                 .with("minimumTenthPercentage", job.getMinimumTenthPercentage())
@@ -387,6 +423,23 @@ public class JobService {
     // Convert Entity to DTO
 
     private JobResponse toJobResponse(Job job) {
+        return toJobResponses(List.of(job)).getFirst();
+    }
+
+    private List<JobResponse> toJobResponses(List<Job> jobs) {
+
+        // One query for the whole list.
+        Map<Long, Long> placesUsed = jobs.isEmpty() ? Map.of() : offerRepository
+                .countUsedPlaces(jobs.stream().map(Job::getId).toList(), LocalDateTime.now(clock))
+                .stream()
+                .collect(Collectors.toMap(JobPlaces::jobId, JobPlaces::used));
+
+        return jobs.stream()
+                .map(job -> toJobResponse(job, placesUsed.getOrDefault(job.getId(), 0L)))
+                .toList();
+    }
+
+    private JobResponse toJobResponse(Job job, long placesUsed) {
 
         return new JobResponse(
             job.getId(),
@@ -403,6 +456,8 @@ public class JobService {
             branches(job),
             skills(job),
             job.getSalary(),
+            job.getVacancies(),
+            placesUsed,
             job.getApplicationDeadline(),
             job.getStatus(),
             eligibilityService.isPastDeadline(job),
@@ -457,6 +512,7 @@ public class JobService {
             branches(job),
             skills(job),
             job.getSalary(),
+            job.getVacancies(),
             job.getApplicationDeadline(),
             eligibilityService.check(student, job, policy, standing),
             application == null ? null : application.getId(),

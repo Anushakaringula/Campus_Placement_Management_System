@@ -61,6 +61,7 @@ test('three students apply for a job', async () => {
     description: 'Build robots',
     location: 'Hyderabad',
     salary: '1200000',
+    vacancies: '5',
     applicationDeadline: '2099-01-31',
   })
   await stark.submit()

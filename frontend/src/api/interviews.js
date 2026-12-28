@@ -7,6 +7,7 @@ const toRequest = (form) => ({
   roundName: form.roundName.trim(),
   // Sent exactly as typed. The backend reads it as India time.
   scheduledAt: form.scheduledAt,
+  durationMinutes: Number(form.durationMinutes),
   mode: form.mode,
   // Only one of these fields is visible, so ignore anything typed in the other.
   venue: form.mode === 'OFFLINE' ? form.venue.trim() : null,

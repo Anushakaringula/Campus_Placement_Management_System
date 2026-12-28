@@ -92,6 +92,18 @@ public interface InterviewRepository
     @Query("select i from Interview i where i.id = :id")
     Optional<Interview> findByIdForUpdate(Long id);
 
+    /**
+     * The same rule as the constraint no_overlapping_interviews, for a clear message. The student must be
+     * locked. `except` is the interview that is being moved, or 0.
+     */
+    @Query(nativeQuery = true, value = """
+        SELECT EXISTS (
+            SELECT 1 FROM interviews
+            WHERE student_id = :studentId AND status = 'SCHEDULED' AND id <> :except
+              AND scheduled_at < :end AND scheduled_at + duration_minutes * interval '1 minute' > :start)
+        """)
+    boolean existsOverlap(Long studentId, LocalDateTime start, LocalDateTime end, long except);
+
     List<Interview> findAllByApplication_IdAndStatus(Long applicationId, InterviewStatus status);
 
     List<Interview> findAllByApplication_IdInAndStatusOrderById(

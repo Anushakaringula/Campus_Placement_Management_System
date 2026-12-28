@@ -1,5 +1,6 @@
 package com.iiitbasar.placement.repository;
 
+import com.iiitbasar.placement.dto.JobPlaces;
 import com.iiitbasar.placement.dto.OfferCounts;
 import com.iiitbasar.placement.dto.PlacementStanding;
 import com.iiitbasar.placement.entity.Offer;
@@ -113,6 +114,34 @@ public interface OfferRepository extends Repository<Offer, Long> {
                            com.iiitbasar.placement.enums.OfferStatus.ACCEPTED)
         """)
     Optional<Offer> lockActive(Long applicationId);
+
+    // Places of a job. The job must already be locked, so no other offer of it can be released meanwhile.
+
+    /** Waits for a student who is answering at this moment, so afterwards the answer is known. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select o from Offer o
+        where o.application.job.id = :jobId
+          and o.status = com.iiitbasar.placement.enums.OfferStatus.RELEASED
+          and o.acceptanceDeadline <= :now
+        order by o.id
+        """)
+    List<Offer> lockOverdueOfJob(Long jobId, LocalDateTime now);
+
+    /** Jobs without such an offer are left out. The time condition is the same rule as Offer.statusAt(). */
+    @Query("""
+        select new com.iiitbasar.placement.dto.JobPlaces(o.application.job.id, count(o))
+        from Offer o
+        where o.application.job.id in :jobIds
+          and (o.status = com.iiitbasar.placement.enums.OfferStatus.ACCEPTED
+               or (o.status = com.iiitbasar.placement.enums.OfferStatus.RELEASED and o.acceptanceDeadline > :now))
+        group by o.application.job.id
+        """)
+    List<JobPlaces> countUsedPlaces(Collection<Long> jobIds, LocalDateTime now);
+
+    default long countUsedPlaces(Long jobId, LocalDateTime now) {
+        return countUsedPlaces(List.of(jobId), now).stream().mapToLong(JobPlaces::used).sum();
+    }
 
     /** Oldest first, so the last one of each application is its newest. */
     List<Offer> findAllByApplication_IdInOrderById(Collection<Long> applicationIds);

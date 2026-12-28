@@ -37,6 +37,7 @@ const createDraft = async (title, drive) => {
     description: 'Build APIs',
     location: 'Hyderabad',
     salary: '700000',
+    vacancies: '5',
     applicationDeadline: '2099-02-28',
   })
   if (drive) await initech.choose('driveId', drive)

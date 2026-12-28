@@ -65,6 +65,10 @@ public record JobRequest(
     @Digits(integer = 8, fraction = 2, message = "Salary must be below 10 crore with up to 2 decimals")
     BigDecimal salary,
 
+    @Min(value = 1, message = "Vacancies must be between 1 and 10,000")
+    @Max(value = 10_000, message = "Vacancies must be between 1 and 10,000")
+    Integer vacancies,
+
     LocalDate applicationDeadline,
 
     /** Null for a standalone job. JobService checks that the drive is the company's own. */
