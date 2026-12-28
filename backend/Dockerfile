@@ -3,6 +3,10 @@
 
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /build
+# Google's copy of Maven Central. Central itself often refuses the shared servers of Render with status 429.
+RUN printf '%s' '<settings><mirrors><mirror><id>google-maven-central</id><mirrorOf>central</mirrorOf>' \
+    '<url>https://maven-central.storage-download.googleapis.com/maven2/</url></mirror></mirrors></settings>' \
+    > "$MAVEN_HOME/conf/settings.xml"
 COPY pom.xml .
 # A separate step, so that a change in the code does not download everything again.
 RUN mvn -B -q dependency:go-offline
