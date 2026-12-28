@@ -1,7 +1,7 @@
 # Build:  docker build -t placement-backend backend
 # Every setting comes from environment variables, see docs/DEPLOYMENT.md. The image contains no secrets.
 
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /build
 # Google's copy of Maven Central. Central itself often refuses the shared servers of Render with status 429.
 RUN printf '%s' '<settings><mirrors><mirror><id>google-maven-central</id><mirrorOf>central</mirrorOf>' \
