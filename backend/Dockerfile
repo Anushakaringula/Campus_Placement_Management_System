@@ -16,7 +16,7 @@ RUN mvn -B -q -Dmaven.test.skip=true package
 # Unpacked libraries load faster than libraries inside a jar.
 RUN java -Djarmode=tools -jar target/placement-*.jar extract --destination /app --application-filename app.jar
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 RUN useradd --system --uid 10001 --no-create-home placement
 WORKDIR /app
 COPY --from=build /app .
